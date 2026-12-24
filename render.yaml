@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: nexus-gps-ai
+    runtime: node
+    plan: free
+    region: ohio
+    buildCommand: npm install --no-audit --no-fund && npm run build
+    startCommand: npm run start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nexus-gps-db
+          property: connectionString
+      - key: AI_BASE_URL
+        sync: false
+      - key: AI_MODEL
+        sync: false
+      - key: AI_API_KEY
+        sync: false
+
+databases:
+  - name: nexus-gps-db
+    plan: free
+    region: ohio
+    databaseName: nexus_gps
+    user: nexus_app
