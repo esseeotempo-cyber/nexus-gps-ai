@@ -1,0 +1,69 @@
+name: Nexus GPS AI - APK Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      web_url:
+        description: "URL HTTPS da versão web publicada do Nexus GPS AI"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Gerar APK Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CAPACITOR_SERVER_URL: ${{ inputs.web_url }}
+
+    steps:
+      - name: Validar URL do servidor
+        shell: bash
+        run: |
+          node -e "const u=new URL(process.env.CAPACITOR_SERVER_URL); if(u.protocol!=='https:') process.exit(1);"
+      
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Instalar dependências web e Capacitor
+        run: npm install --no-audit --no-fund
+
+      - name: Criar projeto Android
+        run: npx cap add android
+
+      - name: Sincronizar Capacitor
+        run: npx cap sync android
+
+      - name: Declarar permissões de localização
+        shell: bash
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />' "$MANIFEST"
+
+      - name: Compilar APK de depuração
+        run: |
+          cd android
+          chmod +x ./gradlew
+          ./gradlew assembleDebug
+
+      - name: Publicar APK como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-gps-ai-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
