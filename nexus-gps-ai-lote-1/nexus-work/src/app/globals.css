@@ -1,0 +1,142 @@
+@import "tailwindcss";
+@import "@fontsource-variable/overpass";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@theme {
+  --font-sans: "Overpass Variable", "Segoe UI", system-ui, sans-serif;
+  --color-night: #1b2145;
+  --color-panel: #232a52;
+  --color-raised: #2e3666;
+  --color-edge: #434c85;
+  --color-ink: #f1f3ff;
+  --color-muted: #b4bce6;
+  --color-route: #2fdcf2;
+  --color-sign: #0a6350;
+  --color-sign-deep: #074a3c;
+  --color-ok: #6ff0b4;
+  --color-amber: #ffc24a;
+  --color-danger: #ff6b6b;
+}
+
+/* Celular na horizontal: pouca altura disponível. */
+@custom-variant short (@media (max-height: 620px) and (orientation: landscape));
+/* Celular pequeno em pé: botões em duas colunas. */
+@custom-variant tight (@media (max-height: 740px));
+/* Painel ao lado do mapa: telas largas ou celular na horizontal. */
+@custom-variant wide {
+  @media (min-width: 1024px), (max-height: 620px) and (orientation: landscape) {
+    @slot;
+  }
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    background: var(--color-night);
+    color: var(--color-ink);
+    color-scheme: dark;
+  }
+  body {
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-route);
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+@layer components {
+  .btn,
+  .btn-primary,
+  .btn-quiet,
+  .btn-danger {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-base font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-55;
+  }
+  .btn-primary {
+    @apply bg-route text-night hover:bg-[#7cebf9];
+  }
+  .btn-quiet {
+    @apply bg-raised text-ink hover:bg-edge;
+  }
+  .btn-danger {
+    @apply bg-[#5a2745] text-[#ffd3d6] hover:bg-[#73304f];
+  }
+  .field {
+    @apply min-h-11 w-full rounded-xl border border-edge bg-night px-3.5 text-base text-ink placeholder:text-[#8e98cb] focus:border-route focus:outline-none;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-semibold text-muted;
+  }
+  .hud-btn {
+    @apply grid size-12 max-sm:size-11 shrink-0 place-items-center rounded-full bg-panel text-ink shadow-[0_3px_10px_rgba(12,16,42,0.45)] transition-colors hover:bg-raised aria-pressed:bg-route aria-pressed:text-night;
+  }
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.maplibregl-ctrl-attrib {
+  background: rgb(27 33 69 / 0.8) !important;
+  color: var(--color-muted) !important;
+  font-size: 11px;
+  font-family: var(--font-sans);
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--color-muted) !important;
+}
+.maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
+.maplibregl-ctrl-group {
+  background: var(--color-panel) !important;
+}
+.maplibregl-ctrl-group button span {
+  filter: invert(1);
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+}
+.sheet-in {
+  animation: sheet-in 0.22s ease-out;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.fade-in {
+  animation: fade-in 0.45s ease-out;
+}
+@keyframes lane-pulse {
+  50% {
+    opacity: 0.72;
+  }
+}
+.lane-pulse {
+  animation: lane-pulse 1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
