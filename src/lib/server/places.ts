@@ -1,0 +1,279 @@
+import { distance, Path } from "@/lib/geo";
+import type { LngLat, PlaceHit, Poi, PoiCategory, StreetPhoto } from "@/lib/types";
+import { fetchJson } from "./http";
+
+const PHOTON = process.env.PHOTON_URL || "https://photon.komoot.io";
+
+type PhotonFeature = {
+  geometry: { coordinates: LngLat };
+  properties: {
+    osm_type: string;
+    osm_id: number;
+    osm_key: string;
+    osm_value: string;
+    name?: string;
+    street?: string;
+    housenumber?: string;
+    district?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+  };
+};
+
+function toHit(f: PhotonFeature): PlaceHit {
+  const p = f.properties;
+  const street = p.street ? `${p.street}${p.housenumber ? `, ${p.housenumber}` : ""}` : "";
+  const name = p.name || street || p.city || "Ponto no mapa";
+  const detail = [street, p.district, p.city, p.state, p.country]
+    .filter((v, i, arr) => v && v !== name && arr.indexOf(v) === i)
+    .join(", ");
+  return {
+    id: `${p.osm_type}${p.osm_id}`,
+    name,
+    detail,
+    lat: f.geometry.coordinates[1],
+    lng: f.geometry.coordinates[0],
+    category: p.osm_value,
+  };
+}
+
+export async function geocode(q: string, near?: LngLat): Promise<PlaceHit[]> {
+  const coords = q.match(/^\s*(-?\d{1,2}\.\d+)\s*[,; ]\s*(-?\d{1,3}\.\d+)\s*$/);
+  if (coords) {
+    const lat = Number(coords[1]);
+    const lng = Number(coords[2]);
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180)
+      return [{ id: q, name: "Coordenadas", detail: `${lat}, ${lng}`, lat, lng }];
+  }
+  const bias = near ? `&lon=${near[0].toFixed(3)}&lat=${near[1].toFixed(3)}&location_bias_scale=0.4` : "";
+  const data = await fetchJson<{ features: PhotonFeature[] }>(
+    `${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=7${bias}`,
+    { ttl: 3600, timeout: 8000 },
+  );
+  const seen = new Set<string>();
+  return data.features.map(toHit).filter((h) => {
+    const key = `${h.name}|${h.detail}`;
+    return seen.has(key) ? false : (seen.add(key), true);
+  });
+}
+
+export async function reverse(p: LngLat): Promise<PlaceHit | null> {
+  const data = await fetchJson<{ features: PhotonFeature[] }>(
+    `${PHOTON}/reverse?lon=${p[0].toFixed(6)}&lat=${p[1].toFixed(6)}&limit=1`,
+    { ttl: 3600, timeout: 8000 },
+  );
+  return data.features[0] ? toHit(data.features[0]) : null;
+}
+
+export const POI_TAGS: Record<PoiCategory, string> = {
+  fuel: "amenity:fuel",
+  restaurant: "amenity:restaurant",
+  cafe: "amenity:cafe",
+  hotel: "tourism:hotel",
+  pharmacy: "amenity:pharmacy",
+  hospital: "amenity:hospital",
+  parking: "amenity:parking",
+  charging: "amenity:charging_station",
+  repair: "shop:car_repair",
+};
+
+async function poisNear(p: LngLat, category: PoiCategory, radiusKm: number, limit: number): Promise<Poi[]> {
+  const data = await fetchJson<{ features: PhotonFeature[] }>(
+    `${PHOTON}/reverse?lon=${p[0].toFixed(4)}&lat=${p[1].toFixed(4)}&radius=${radiusKm}&limit=${limit}&osm_tag=${POI_TAGS[category]}`,
+    { ttl: 1800, timeout: 8000 },
+  );
+  return data.features
+    .filter((f) => f.properties.name)
+    .map((f) => ({ ...toHit(f), category, distance: distance(p, f.geometry.coordinates) }));
+}
+
+/** Busca perto do ponto atual ou ao longo dos próximos quilômetros da rota. */
+export async function findPois(category: PoiCategory, at: LngLat, ahead?: LngLat[]): Promise<Poi[]> {
+  if (!ahead || ahead.length < 2) return (await poisNear(at, category, 8, 12)).sort((a, b) => a.distance - b.distance);
+  const path = new Path(ahead);
+  const span = Math.min(path.length, 60000);
+  const count = Math.min(6, Math.max(1, Math.ceil(span / 9000)));
+  const samples = Array.from({ length: count }, (_, i) => path.at((span * (i + 0.5)) / count));
+  const radius = Math.min(6, Math.max(1.5, span / count / 1600));
+  const lists = await Promise.all(samples.map((p) => poisNear(p, category, radius, 12)));
+  const found = new Map<string, Poi>();
+  for (const poi of lists.flat()) {
+    const s = path.snap([poi.lng, poi.lat], 0, span + 2000);
+    if (s.offset <= 900) found.set(poi.id, { ...poi, distance: s.at + s.offset, at: s.at });
+  }
+  return [...found.values()].sort((a, b) => a.distance - b.distance).slice(0, 12);
+}
+
+/* ------------------------------ Imagens de rua ----------------------------- */
+
+type KartaPhoto = {
+  id: string;
+  lat: string;
+  lng: string;
+  heading: string | null;
+  shotDate: string | null;
+  imageProcUrl: string;
+  imageThUrl: string;
+  projection: string;
+  sequenceId: string;
+  sequenceIndex: string;
+};
+
+async function kartaview(p: LngLat, radius: number): Promise<StreetPhoto[]> {
+  const data = await fetchJson<{ result?: { data?: KartaPhoto[] } }>(
+    `https://api.kartaview.org/2.0/photo/?lat=${p[1].toFixed(5)}&lng=${p[0].toFixed(5)}&radius=${radius}&itemsPerPage=80`,
+    { ttl: 86400, timeout: 9000 },
+  );
+  return (data.result?.data ?? [])
+    .filter((x) => x.imageProcUrl?.startsWith("https://"))
+    .map((x) => ({
+      id: `kv-${x.id}`,
+      url: x.imageProcUrl,
+      thumb: x.imageThUrl,
+      lat: Number(x.lat),
+      lng: Number(x.lng),
+      heading: x.heading ? Number(x.heading) : null,
+      takenAt: x.shotDate ? x.shotDate.slice(0, 10) : null,
+      panorama: x.projection === "SPHERE",
+      provider: "KartaView",
+      license: "CC BY-SA 4.0",
+      link: `https://kartaview.org/details/${x.sequenceId}/${x.sequenceIndex}/track-info`,
+      distance: distance(p, [Number(x.lng), Number(x.lat)]),
+    }));
+}
+
+type MapillaryPhoto = {
+  id: string;
+  thumb_2048_url?: string;
+  thumb_256_url?: string;
+  computed_geometry?: { coordinates: LngLat };
+  geometry: { coordinates: LngLat };
+  captured_at?: number;
+  compass_angle?: number;
+  is_pano?: boolean;
+};
+
+async function mapillary(p: LngLat, radius: number, token: string): Promise<StreetPhoto[]> {
+  const dLat = radius / 110574;
+  const dLng = radius / (111320 * Math.cos((p[1] * Math.PI) / 180));
+  const bbox = [p[0] - dLng, p[1] - dLat, p[0] + dLng, p[1] + dLat].map((v) => v.toFixed(6)).join(",");
+  const data = await fetchJson<{ data?: MapillaryPhoto[] }>(
+    `https://graph.mapillary.com/images?bbox=${bbox}&limit=60&fields=id,thumb_2048_url,thumb_256_url,computed_geometry,geometry,captured_at,compass_angle,is_pano`,
+    { ttl: 3600, timeout: 9000, headers: { Authorization: `OAuth ${token}` } },
+  );
+  return (data.data ?? [])
+    .filter((x) => x.thumb_2048_url)
+    .map((x) => {
+      const c = (x.computed_geometry ?? x.geometry).coordinates;
+      return {
+        id: `ml-${x.id}`,
+        url: x.thumb_2048_url!,
+        thumb: x.thumb_256_url ?? x.thumb_2048_url!,
+        lat: c[1],
+        lng: c[0],
+        heading: x.compass_angle ?? null,
+        takenAt: x.captured_at ? new Date(x.captured_at).toISOString().slice(0, 10) : null,
+        panorama: Boolean(x.is_pano),
+        provider: "Mapillary",
+        license: "CC BY-SA 4.0",
+        link: `https://www.mapillary.com/app/?pKey=${x.id}`,
+        distance: distance(p, c),
+      };
+    });
+}
+
+type PanoramaxItem = {
+  id: string;
+  geometry: { coordinates: LngLat };
+  properties: { datetime?: string; "view:azimuth"?: number; license?: string; "pers:interior_orientation"?: { field_of_view?: number } };
+  assets: { sd?: { href: string }; thumb?: { href: string } };
+};
+
+async function panoramax(p: LngLat, radius: number): Promise<StreetPhoto[]> {
+  const d = radius / 110574;
+  const bbox = [p[0] - d, p[1] - d, p[0] + d, p[1] + d].map((v) => v.toFixed(5)).join(",");
+  const data = await fetchJson<{ features?: PanoramaxItem[] }>(
+    `https://api.panoramax.xyz/api/search?limit=40&bbox=${bbox}`,
+    { ttl: 86400, timeout: 6000 },
+  );
+  return (data.features ?? [])
+    .filter((f) => f.assets.sd)
+    .map((f) => ({
+      id: `px-${f.id}`,
+      url: f.assets.sd!.href,
+      thumb: f.assets.thumb?.href ?? f.assets.sd!.href,
+      lat: f.geometry.coordinates[1],
+      lng: f.geometry.coordinates[0],
+      heading: f.properties["view:azimuth"] ?? null,
+      takenAt: f.properties.datetime?.slice(0, 10) ?? null,
+      panorama: f.properties["pers:interior_orientation"]?.field_of_view === 360,
+      provider: "Panoramax",
+      license: f.properties.license ?? "CC BY-SA 4.0",
+      link: `https://api.panoramax.xyz/?pic=${f.id}`,
+      distance: distance(p, f.geometry.coordinates),
+    }));
+}
+
+/** Fotos reais próximas, priorizando as que olham na direção do trajeto. */
+export async function streetPhotos(
+  p: LngLat,
+  heading: number | null,
+): Promise<{ photos: StreetPhoto[]; failed: string[] }> {
+  const radius = 60;
+  const failed: string[] = [];
+  const guard = (name: string, job: Promise<StreetPhoto[]>) =>
+    job.catch(() => {
+      failed.push(name);
+      return [] as StreetPhoto[];
+    });
+  const token = process.env.MAPILLARY_TOKEN;
+  const lists = await Promise.all([
+    ...(token ? [guard("Mapillary", mapillary(p, radius, token))] : []),
+    guard("KartaView", kartaview(p, radius)),
+    guard("Panoramax", panoramax(p, radius)),
+  ]);
+  const score = (x: StreetPhoto) => {
+    const off =
+      heading === null || x.heading === null || x.panorama
+        ? 40
+        : Math.abs(((x.heading - heading + 540) % 360) - 180);
+    return x.distance + off * 0.8;
+  };
+  const photos = lists
+    .flat()
+    .filter((x) => x.distance <= 80)
+    .sort((a, b) => score(a) - score(b))
+    .slice(0, 12);
+  return { photos, failed };
+}
+
+/* ---------------------------------- Clima ---------------------------------- */
+
+const WMO: [number[], string][] = [
+  [[0], "céu limpo"],
+  [[1, 2], "poucas nuvens"],
+  [[3], "nublado"],
+  [[45, 48], "neblina"],
+  [[51, 53, 55, 56, 57], "garoa"],
+  [[61, 63, 65, 66, 67], "chuva"],
+  [[71, 73, 75, 77, 85, 86], "neve"],
+  [[80, 81, 82], "pancadas de chuva"],
+  [[95, 96, 99], "tempestade"],
+];
+
+export type Weather = { temperature: number; label: string; wet: boolean; wind: number };
+
+export async function weatherAt(p: LngLat): Promise<Weather> {
+  const data = await fetchJson<{ current: { temperature_2m: number; weather_code: number; wind_speed_10m: number } }>(
+    `https://api.open-meteo.com/v1/forecast?latitude=${p[1].toFixed(2)}&longitude=${p[0].toFixed(2)}&current=temperature_2m,weather_code,wind_speed_10m`,
+    { ttl: 900, timeout: 6000 },
+  );
+  const code = data.current.weather_code;
+  return {
+    temperature: Math.round(data.current.temperature_2m),
+    label: WMO.find(([codes]) => codes.includes(code))?.[1] ?? "condição não informada",
+    wet: code >= 51,
+    wind: Math.round(data.current.wind_speed_10m),
+  };
+}

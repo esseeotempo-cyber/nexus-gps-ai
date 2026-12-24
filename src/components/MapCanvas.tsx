@@ -1,0 +1,292 @@
+"use client";
+
+import maplibregl, { type GeoJSONSource, type Map as MapLibre, type Marker } from "maplibre-gl";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import type { NavEngine } from "@/lib/client/engine";
+import { mapStyle } from "@/lib/client/mapStyle";
+import { INCIDENT_LABELS, SEVERITY_LABELS } from "@/lib/format";
+import type { Incident, LngLat, Poi, RouteOption } from "@/lib/types";
+
+type Props = {
+  view: "2d" | "aerial";
+  hidden?: boolean;
+  origin: LngLat;
+  destination: LngLat | null;
+  stops: LngLat[];
+  routes: RouteOption[];
+  activeId: string | null;
+  incidents: Incident[];
+  pois: Poi[];
+  engine: RefObject<NavEngine | null>;
+  navigating: boolean;
+  follow: boolean;
+  onUnfollow: () => void;
+  onPickRoute: (id: string) => void;
+  onPickPoi: (poi: Poi) => void;
+  onPickPoint: (p: LngLat) => void;
+};
+
+const empty = { type: "FeatureCollection" as const, features: [] };
+
+const line = (coords: LngLat[], id: string) => ({
+  type: "Feature" as const,
+  properties: { id },
+  geometry: { type: "LineString" as const, coordinates: coords },
+});
+
+function dot(className: string, text = ""): HTMLDivElement {
+  const el = document.createElement("div");
+  el.className = className;
+  el.textContent = text;
+  return el;
+}
+
+const PIN = "grid size-8 place-items-center rounded-full border-2 border-white text-sm font-extrabold shadow-lg";
+
+function vehicleElement(): HTMLDivElement {
+  const el = document.createElement("div");
+  el.innerHTML =
+    '<svg width="58" height="58" viewBox="0 0 58 58" aria-hidden="true"><circle cx="29" cy="29" r="27" fill="#2fdcf2" opacity=".28"/><path d="M29 8 45 46 29 38 13 46Z" fill="#fff" stroke="#1b2145" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+  return el;
+}
+
+export default function MapCanvas(props: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const map = useRef<MapLibre | null>(null);
+  const ready = useRef(false);
+  const latest = useRef(props);
+  const markers = useRef<Marker[]>([]);
+  const vehicle = useRef<Marker | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    latest.current = props;
+  });
+
+  // Inicialização única.
+  useEffect(() => {
+    if (!box.current) return;
+    const p = latest.current;
+    const m = new maplibregl.Map({
+      container: box.current,
+      style: mapStyle,
+      center: p.origin,
+      zoom: 15.2,
+      pitch: p.view === "aerial" ? 58 : 0,
+      bearing: p.view === "aerial" ? -24 : 0,
+      maxPitch: 75,
+      attributionControl: { compact: true },
+      dragRotate: true,
+    });
+    map.current = m;
+    m.on("load", () => {
+      m.addSource("alts", { type: "geojson", data: empty });
+      m.addSource("done", { type: "geojson", data: empty });
+      m.addSource("main", { type: "geojson", data: empty });
+      const add = (id: string, source: string, color: string, w: number, opacity = 1) =>
+        m.addLayer(
+          {
+            id,
+            type: "line",
+            source,
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: {
+              "line-color": color,
+              "line-opacity": opacity,
+              "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 8, w * 0.6, 14, w, 18, w * 2.4],
+            },
+          },
+          "buildings",
+        );
+      add("alts-case", "alts", "#262c52", 9);
+      add("alts-line", "alts", "#aab4ee", 5.5);
+      add("done-line", "done", "#5b6498", 7);
+      add("main-case", "main", "#0d3f63", 11);
+      add("main-line", "main", "#2fdcf2", 7);
+      m.on("click", "alts-line", (e) => {
+        const id = e.features?.[0]?.properties?.id as string | undefined;
+        if (id) latest.current.onPickRoute(id);
+      });
+      m.on("mouseenter", "alts-line", () => (m.getCanvas().style.cursor = "pointer"));
+      m.on("mouseleave", "alts-line", () => (m.getCanvas().style.cursor = ""));
+      ready.current = true;
+      setLoaded(true);
+    });
+    const unfollow = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent && latest.current.navigating) latest.current.onUnfollow();
+    };
+    m.on("dragstart", unfollow);
+    m.on("rotatestart", unfollow);
+    m.on("wheel", unfollow);
+
+    // Toque longo ou botão direito escolhe um ponto no mapa.
+    const pick = (lng: number, lat: number) => {
+      if (!latest.current.navigating) latest.current.onPickPoint([lng, lat]);
+    };
+    m.on("contextmenu", (e) => pick(e.lngLat.lng, e.lngLat.lat));
+    let hold: ReturnType<typeof setTimeout> | undefined;
+    const cancel = () => clearTimeout(hold);
+    m.on("touchstart", (e) => {
+      cancel();
+      if (e.points.length === 1) hold = setTimeout(() => pick(e.lngLat.lng, e.lngLat.lat), 650);
+    });
+    m.on("touchend", cancel);
+    m.on("touchmove", cancel);
+
+    const sizes = new ResizeObserver(() => m.resize());
+    sizes.observe(box.current);
+
+    let frame = 0;
+    let lastTrim = 0;
+    let last = performance.now();
+    const loop = (now: number) => {
+      frame = requestAnimationFrame(loop);
+      const dt = Math.min(0.5, (now - last) / 1000);
+      last = now;
+      const { engine, navigating, follow, hidden, view } = latest.current;
+      const e = engine.current;
+      if (!navigating || !e || hidden || !ready.current) return;
+      const { lng, lat, heading, speed, at } = e.pose;
+      vehicle.current?.setLngLat([lng, lat]).setRotation(heading);
+      if (follow) {
+        const zoom = (view === "aerial" ? 17.4 : 17) - Math.min(1.7, speed / 18);
+        const h = m.getContainer().clientHeight;
+        m.jumpTo({
+          center: [lng, lat],
+          bearing: heading,
+          pitch: view === "aerial" ? 64 : 0,
+          // Longe do alvo (acabou de iniciar), vai direto; depois ajusta com suavidade.
+          zoom: Math.abs(zoom - m.getZoom()) > 2 ? zoom : m.getZoom() + (zoom - m.getZoom()) * (1 - Math.exp(-dt * 2)),
+          padding: { top: h * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
+        });
+      }
+      if (now - lastTrim > 700) {
+        lastTrim = now;
+        (m.getSource("main") as GeoJSONSource).setData(line(e.path.slice(at, e.path.length), "main"));
+      }
+    };
+    frame = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(frame);
+      cancel();
+      sizes.disconnect();
+      ready.current = false;
+      m.remove();
+      map.current = null;
+    };
+  }, []);
+
+  const { view, routes, activeId, destination, origin, stops, incidents, pois, navigating, hidden } = props;
+
+  // Modo 2D ou aéreo com relevo e edifícios.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !loaded) return;
+      const aerial = view === "aerial";
+      m.setLayoutProperty("buildings", "visibility", aerial ? "visible" : "none");
+      m.setLayoutProperty("hills", "visibility", aerial ? "visible" : "none");
+      // Relevo real só no planejamento: ao seguir o carro ele custa quadros demais e o sombreamento basta.
+      m.setTerrain(aerial && !navigating ? { source: "dem", exaggeration: 1.15 } : null);
+      if (!navigating) m.easeTo({ pitch: aerial ? 58 : 0, bearing: aerial ? m.getBearing() || -24 : 0, duration: 600 });
+  }, [view, loaded, navigating]);
+
+  // Rotas.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !loaded) return;
+      const active = routes.find((r) => r.id === activeId);
+      const alts = navigating ? [] : routes.filter((r) => r.id !== activeId);
+      (m.getSource("alts") as GeoJSONSource).setData({ type: "FeatureCollection", features: alts.map((r) => line(r.coords, r.id)) });
+      (m.getSource("main") as GeoJSONSource).setData(active ? line(active.coords, active.id) : empty);
+      (m.getSource("done") as GeoJSONSource).setData(navigating && active ? line(active.coords, active.id) : empty);
+      if (active && !navigating) {
+        const b = new maplibregl.LngLatBounds();
+        for (const r of routes) for (let i = 0; i < r.coords.length; i += 8) b.extend(r.coords[i]);
+        b.extend(active.coords[active.coords.length - 1]);
+        const { clientWidth: w, clientHeight: h } = m.getContainer();
+        m.fitBounds(b, {
+          padding: w > 640 && h > 420 ? 80 : { top: Math.min(70, h * 0.2), bottom: 34, left: 34, right: 70 },
+          pitch: latest.current.view === "aerial" ? 40 : 0,
+          bearing: 0,
+          duration: 900,
+          maxZoom: 16,
+        });
+      }
+  }, [routes, activeId, navigating, loaded]);
+
+  // Sem rota, o mapa acompanha a origem escolhida.
+  const [oLng, oLat] = origin;
+  useEffect(() => {
+    if (!latest.current.routes.length && !latest.current.navigating) map.current?.easeTo({ center: [oLng, oLat], duration: 700 });
+  }, [oLng, oLat]);
+
+  // Marcadores.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    markers.current.forEach((x) => x.remove());
+    markers.current = [];
+    const put = (el: HTMLElement, at: LngLat, anchor: "center" | "bottom" = "center") => {
+      const mk = new maplibregl.Marker({ element: el, anchor }).setLngLat(at).addTo(m);
+      markers.current.push(mk);
+      return mk;
+    };
+    if (!navigating) put(dot("size-5 rounded-full border-4 border-white bg-route shadow-lg"), origin);
+    stops.forEach((s, i) => put(dot(`${PIN} bg-raised text-white`, String(i + 1)), s));
+    if (destination) {
+      const el = document.createElement("div");
+      el.innerHTML =
+        '<svg width="36" height="46" viewBox="0 0 36 46" aria-hidden="true"><path d="M18 45C18 45 34 27 34 17A16 16 0 0 0 2 17C2 27 18 45 18 45Z" fill="#ef4444" stroke="#fff" stroke-width="2.5"/><circle cx="18" cy="17" r="6" fill="#fff"/></svg>';
+      put(el, destination, "bottom");
+    }
+    for (const i of incidents) {
+      const el = dot(`${PIN} ${i.severity >= 3 ? "bg-danger text-night" : "bg-amber text-night"} cursor-pointer`, "!");
+      const body = document.createElement("div");
+      body.className = "text-sm text-night";
+      const title = document.createElement("strong");
+      title.textContent = `${INCIDENT_LABELS[i.type]} · ${SEVERITY_LABELS[i.severity] ?? ""}`;
+      const info = document.createElement("div");
+      info.textContent = [i.description, i.address, `Fonte: ${i.source}`].filter(Boolean).join(" · ");
+      body.append(title, info);
+      put(el, [i.lng, i.lat]).setPopup(new maplibregl.Popup({ offset: 18, closeButton: false }).setDOMContent(body));
+    }
+    for (const p of pois) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className =
+        "max-w-40 truncate rounded-lg border border-white/70 bg-panel px-2.5 py-1 text-sm font-semibold text-ink shadow-lg hover:bg-raised";
+      el.textContent = p.name;
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        latest.current.onPickPoi(p);
+      });
+      put(el, [p.lng, p.lat], "bottom");
+    }
+  }, [origin, destination, stops, incidents, pois, navigating]);
+
+  // Veículo.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !navigating) return;
+    const pose = props.engine.current?.pose;
+    const mk = new maplibregl.Marker({ element: vehicleElement(), pitchAlignment: "map", rotationAlignment: "map" })
+      .setLngLat(pose ? [pose.lng, pose.lat] : latest.current.origin)
+      .addTo(m);
+    vehicle.current = mk;
+    return () => {
+      mk.remove();
+      vehicle.current = null;
+      m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+    };
+  }, [navigating, props.engine]);
+
+  useEffect(() => {
+    if (!hidden) map.current?.resize();
+  }, [hidden]);
+
+  // O MapLibre altera as classes do próprio contêiner, por isso ele fica isolado.
+  return (
+    <div className={`absolute inset-0 ${hidden ? "hidden" : ""}`} aria-label="Mapa" role="region">
+      <div ref={box} className="size-full" />
+    </div>
+  );
+}

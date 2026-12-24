@@ -1,0 +1,339 @@
+"use client";
+
+import { ChevronDown, Crosshair, ExternalLink, Flag, Loader2, Play, X } from "lucide-react";
+import Link from "next/link";
+import { useId, type ReactNode } from "react";
+import { fmtDistance, fmtDuration, PLACE_CATEGORIES, POI_LABELS } from "@/lib/format";
+import { PROFILES, type Profile, type Settings } from "@/lib/settings";
+import type { LngLat, PlaceHit, Poi, PoiCategory, RoutesResponse } from "@/lib/types";
+import PlaceSearch from "./PlaceSearch";
+
+export type SavedPlace = { id: string; name: string; category: string; address: string; lat: number; lng: number };
+
+const STARTERS: PlaceHit[] = [
+  { id: "s1", name: "Lagoa da Conceição", detail: "Serra curta, com curvas fechadas", lat: -27.6037, lng: -48.4569 },
+  { id: "s2", name: "Criciúma", detail: "Estrada longa pela BR-101, com pedágio", lat: -28.6775, lng: -49.3697 },
+  { id: "s3", name: "Centro Histórico de São José", detail: "Pontes e viadutos até o continente", lat: -27.6146, lng: -48.6275 },
+];
+
+export default function RoutePlanner({
+  origin,
+  originIsGps,
+  destination,
+  stops,
+  settings,
+  signedIn,
+  saved,
+  result,
+  activeId,
+  loading,
+  locating,
+  error,
+  pois,
+  poiCategory,
+  poiLoading,
+  onOrigin,
+  onLocate,
+  onDestination,
+  onClear,
+  onRemoveStop,
+  onSettings,
+  onPick,
+  onStart,
+  onRetry,
+  onPois,
+}: {
+  origin: PlaceHit;
+  originIsGps: boolean;
+  destination: PlaceHit | null;
+  stops: PlaceHit[];
+  settings: Settings;
+  signedIn: boolean;
+  saved: SavedPlace[];
+  result: RoutesResponse | null;
+  activeId: string | null;
+  loading: boolean;
+  locating: boolean;
+  error: string;
+  pois: Poi[];
+  poiCategory: PoiCategory | null;
+  poiLoading: boolean;
+  onOrigin: (p: PlaceHit) => void;
+  onLocate: () => void;
+  onDestination: (p: PlaceHit) => void;
+  onClear: () => void;
+  onRemoveStop: (id: string) => void;
+  onSettings: (s: Partial<Settings>) => void;
+  onPick: (id: string) => void;
+  onStart: (mode: "gps" | "simulation") => void;
+  onRetry: () => void;
+  onPois: (c: PoiCategory | null) => void;
+}) {
+  const profileId = useId();
+  const near: LngLat = [origin.lng, origin.lat];
+  const active = result?.routes.find((r) => r.id === activeId) ?? null;
+  const gmaps = destination
+    ? `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&travelmode=driving${stops.length ? `&waypoints=${encodeURIComponent(stops.map((s) => `${s.lat},${s.lng}`).join("|"))}` : ""}`
+    : "";
+  const waze = destination ? `https://waze.com/ul?ll=${destination.lat},${destination.lng}&navigate=yes` : "";
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="space-y-2 p-4 pb-3">
+        <PlaceSearch
+          label="Origem"
+          value={origin.name}
+          placeholder="De onde você sai?"
+          near={near}
+          onSelect={onOrigin}
+          icon={<span className={`mx-1 size-3 shrink-0 rounded-full border-[3px] ${originIsGps ? "border-route" : "border-muted"}`} />}
+          extra={
+            <button type="button" onClick={onLocate} disabled={locating} aria-label="Usar minha localização" title="Usar minha localização" className="grid size-11 shrink-0 place-items-center text-route hover:text-white">
+              {locating ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Crosshair className="size-5" aria-hidden />}
+            </button>
+          }
+        />
+        {stops.map((s, i) => (
+          <div key={s.id} className="flex min-h-11 items-center gap-2.5 rounded-xl bg-raised pl-3">
+            <span className="num w-5 text-center font-bold text-route">{i + 1}</span>
+            <span className="min-w-0 flex-1 truncate">{s.name}</span>
+            <button type="button" onClick={() => onRemoveStop(s.id)} aria-label={`Remover parada ${s.name}`} className="grid size-11 place-items-center text-muted hover:text-ink">
+              <X className="size-5" aria-hidden />
+            </button>
+          </div>
+        ))}
+        <PlaceSearch
+          label="Destino"
+          value={destination?.name ?? ""}
+          placeholder="Para onde vamos?"
+          near={near}
+          onSelect={onDestination}
+          onClear={onClear}
+          icon={<Flag className="size-5 shrink-0 text-danger" aria-hidden />}
+        />
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
+        {!destination && (
+          <div className="space-y-6 pt-1">
+            {saved.length > 0 && (
+              <section>
+                <h2 className="mb-2 text-base font-bold">Seus lugares</h2>
+                <ul className="divide-y divide-edge/60">
+                  {saved.slice(0, 5).map((p) => (
+                    <li key={p.id}>
+                      <button type="button" onClick={() => onDestination({ id: p.id, name: p.name, detail: p.address, lat: p.lat, lng: p.lng })} className="flex min-h-13 w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left hover:bg-raised">
+                        <span className="min-w-0">
+                          <span className="block truncate font-semibold">{p.name}</span>
+                          {p.address && <span className="block truncate text-sm text-muted">{p.address}</span>}
+                        </span>
+                        <span className="shrink-0 text-sm text-muted">{PLACE_CATEGORIES[p.category]}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <section>
+              <h2 className="mb-2 text-base font-bold">Experimente uma rota real</h2>
+              <ul className="divide-y divide-edge/60">
+                {STARTERS.map((p) => (
+                  <li key={p.id}>
+                    <button type="button" onClick={() => onDestination(p)} className="min-h-13 w-full rounded-lg px-2 py-2 text-left hover:bg-raised">
+                      <span className="block font-semibold">{p.name}</span>
+                      <span className="block text-sm text-muted">{p.detail}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+            {!signedIn && (
+              <p className="text-sm text-muted">
+                <Link href="/entrar" className="font-semibold text-ink underline">
+                  Entre na sua conta
+                </Link>{" "}
+                para salvar lugares, planejar viagens e registrar alertas.
+              </p>
+            )}
+          </div>
+        )}
+
+        {destination && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <label htmlFor={profileId} className="sr-only">
+                  Prioridade da rota
+                </label>
+                <select id={profileId} value={settings.profile} onChange={(e) => onSettings({ profile: e.target.value as Profile })} className="h-10 appearance-none rounded-full border border-edge bg-raised pr-9 pl-4 text-sm font-semibold">
+                  {Object.entries(PROFILES).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute top-3 right-3 size-4 text-muted" aria-hidden />
+              </div>
+              <Toggle on={settings.avoidTolls} onClick={() => onSettings({ avoidTolls: !settings.avoidTolls })}>
+                Sem pedágio
+              </Toggle>
+              <Toggle on={settings.avoidHighways} onClick={() => onSettings({ avoidHighways: !settings.avoidHighways })}>
+                Sem rodovias
+              </Toggle>
+            </div>
+
+            {loading && (
+              <p role="status" className="flex items-center gap-2.5 py-4 text-lg">
+                <Loader2 className="size-5 animate-spin text-route" aria-hidden /> Comparando caminhos…
+              </p>
+            )}
+            {error && !loading && (
+              <div role="alert" className="rounded-xl bg-[#5a2745] p-4">
+                <p>{error}</p>
+                <button type="button" onClick={onRetry} className="btn-quiet mt-3">
+                  Tentar de novo
+                </button>
+              </div>
+            )}
+
+            {!loading && result && active && (
+              <>
+                <ul className="space-y-2" aria-label="Rotas encontradas">
+                  {result.routes.map((r, i) => {
+                    const on = r.id === activeId;
+                    return (
+                      <li key={r.id} className={`rounded-xl border-2 ${on ? "border-route bg-raised" : "border-transparent bg-raised/55 hover:bg-raised"}`}>
+                        <button type="button" onClick={() => onPick(r.id)} aria-pressed={on} className="w-full px-4 py-3 text-left">
+                          <span className="flex items-baseline justify-between gap-3">
+                            <span className="num text-2xl font-extrabold">{fmtDuration(r.duration + r.delay)}</span>
+                            <span className="num font-semibold">{fmtDistance(r.distance)}</span>
+                          </span>
+                          <span className="mt-0.5 block text-base text-muted">{r.via ? `Por ${r.via}` : "Vias locais"}</span>
+                          <span className="mt-1.5 flex flex-wrap gap-x-3 text-sm font-semibold">
+                            {i === 0 && result.routes.length > 1 && <span className="text-[#6ff0b4]">Recomendada</span>}
+                            {r.tags.map((t) => (
+                              <span key={t}>{t}</span>
+                            ))}
+                            {r.tollKm ? <span className="text-amber">Pedágio</span> : null}
+                            {r.incidents.length > 0 && <span className="text-danger">{r.incidents.length} alerta(s)</span>}
+                          </span>
+                        </button>
+                        {on && (
+                          <details className="border-t border-edge px-4">
+                            <summary className="flex min-h-11 items-center justify-between text-sm font-semibold">
+                              Como comparamos
+                              <span className="num text-muted">
+                                Nota {r.score} de 100
+                              </span>
+                            </summary>
+                            <dl className="pb-3">
+                              {r.factors.map((f) => (
+                                <div key={f.label} className="flex justify-between gap-4 py-1 text-sm">
+                                  <dt className="text-muted">{f.label}</dt>
+                                  <dd className="num text-right">{f.value}</dd>
+                                </div>
+                              ))}
+                              <div className="flex justify-between gap-4 py-1 text-sm">
+                                <dt className="text-muted">Calculada por</dt>
+                                <dd>{r.provider}, dados OpenStreetMap</dd>
+                              </div>
+                            </dl>
+                          </details>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => onStart("gps")} className="btn-primary min-h-13 flex-1 text-lg">
+                    Iniciar
+                  </button>
+                  <button type="button" onClick={() => onStart("simulation")} className="btn-quiet min-h-13 flex-1">
+                    <Play className="size-5" aria-hidden /> Simular
+                  </button>
+                </div>
+                <div aria-label="Fontes fundidas nesta rota" className="flex flex-wrap items-center gap-1.5 text-[13px]">
+                  <span className="text-muted">Fontes:</span>
+                  <Chip dot="bg-ok">OpenStreetMap</Chip>
+                  {[...new Set(result.routes.map((r) => r.provider))].map((p) => (
+                    <Chip key={p} dot="bg-ok">
+                      Rota {p}
+                    </Chip>
+                  ))}
+                  {result.traffic.live
+                    ? result.traffic.sources.map((t) => (
+                        <Chip key={t} dot="bg-ok">
+                          {t} ao vivo
+                        </Chip>
+                      ))
+                    : [
+                        <Chip key="off" dot="bg-muted">
+                          trânsito ao vivo off
+                        </Chip>,
+                      ]}
+                  <Chip dot="bg-ok">Comunidade NEXUS</Chip>
+                  {result.traffic.failed.map((t) => (
+                    <Chip key={t} dot="bg-danger">
+                      {t} sem resposta
+                    </Chip>
+                  ))}
+                </div>
+                {result.warnings.map((w) => (
+                  <p key={w} className="text-sm text-amber">
+                    {w}
+                  </p>
+                ))}
+                <section>
+                  <h2 className="mb-2 text-base font-bold">No caminho</h2>
+                  <PoiChips category={poiCategory} loading={poiLoading} onPois={onPois} />
+                  {poiCategory && !poiLoading && (
+                    <p className="mt-2 text-sm text-muted">
+                      {pois.length ? `${pois.length} no mapa, nos próximos 60 km. Toque em um para adicionar como parada.` : "Nada mapeado perto da rota nesta categoria."}
+                    </p>
+                  )}
+                </section>
+                <p className="flex flex-wrap gap-x-5 text-sm font-semibold">
+                  <a href={gmaps} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1 underline">
+                    Abrir no Google Maps <ExternalLink className="size-4" aria-hidden />
+                  </a>
+                  <a href={waze} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1 underline">
+                    Abrir no Waze <ExternalLink className="size-4" aria-hidden />
+                  </a>
+                </p>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Chip({ dot, children }: { dot: string; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-edge bg-night px-2.5 py-1 font-semibold">
+      <span aria-hidden className={`size-2 rounded-full ${dot}`} />
+      {children}
+    </span>
+  );
+}
+
+function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick} className="h-10 rounded-full border border-edge bg-raised px-4 text-sm font-semibold aria-pressed:border-route aria-pressed:bg-route aria-pressed:text-night">
+      {children}
+    </button>
+  );
+}
+
+function PoiChips({ category, loading, onPois }: { category: PoiCategory | null; loading: boolean; onPois: (c: PoiCategory | null) => void }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {(["fuel", "restaurant", "cafe", "hotel", "charging", "pharmacy"] as PoiCategory[]).map((c) => (
+        <Toggle key={c} on={category === c} onClick={() => onPois(category === c ? null : c)}>
+          {category === c && loading ? "Buscando…" : POI_LABELS[c]}
+        </Toggle>
+      ))}
+    </div>
+  );
+}
