@@ -16,12 +16,6 @@ services:
         fromDatabase:
           name: nexus-gps-db
           property: connectionString
-      - key: AI_BASE_URL
-        sync: false
-      - key: AI_MODEL
-        sync: false
-      - key: AI_API_KEY
-        sync: false
 
 databases:
   - name: nexus-gps-db
