@@ -6,7 +6,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "cap:sync": "cap sync android",
+    "android:open": "cap open android"
   },
   "dependencies": {
     "@fontsource-variable/overpass": "^5.3.1",
@@ -23,7 +25,8 @@
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "three": "^0.188.0",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@capacitor/core": "^8.7.2"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.1.17",
@@ -36,6 +39,7 @@
     "eslint-config-next": "16.4.6",
     "postcss": "8.5.23",
     "tailwindcss": "4.1.17",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "@capacitor/cli": "^8.7.2"
   }
 }
