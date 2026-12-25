@@ -386,20 +386,20 @@ function drivingAdvice(code: number, precipitation: number, wind: number): { ris
 
 export async function weatherAt(p: LngLat): Promise<Weather> {
   const data = await fetchJson<{
-    current: { temperature_2m: number; weather_code: number; wind_speed_10m: number; precipitation: number };
+    current: { time: string; temperature_2m: number; weather_code: number; wind_speed_10m: number };
     hourly: { time: string[]; temperature_2m: number[]; precipitation_probability: number[]; weather_code: number[]; wind_speed_10m: number[] };
   }>(
-    `https://api.open-meteo.com/v1/forecast?latitude=${p[1].toFixed(3)}&longitude=${p[0].toFixed(3)}&current=temperature_2m,weather_code,wind_speed_10m,precipitation&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&forecast_days=1&timezone=auto`,
+    `https://api.open-meteo.com/v1/forecast?latitude=${p[1].toFixed(3)}&longitude=${p[0].toFixed(3)}&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&forecast_days=1&timezone=auto`,
     { ttl: 900, timeout: 8000 },
   );
   const code = data.current.weather_code;
-  const precipitation = Math.round(data.current.precipitation ?? 0);
+  const precipitation = Math.round(data.hourly.precipitation_probability[0] ?? 0);
   const wind = Math.round(data.current.wind_speed_10m);
   const guidance = drivingAdvice(code, precipitation, wind);
   const now = Date.now();
   const hours = data.hourly.time
     .map((time, i) => ({ time, timestamp: new Date(time).getTime(), i }))
-    .filter((item) => item.timestamp >= now - 30 * 60 * 1000)
+    .filter((item) => time >= data.current.time.slice(0, 13))
     .slice(0, 8)
     .map(({ time, i }) => ({
       time: time.slice(11, 16),
