@@ -551,7 +551,7 @@ export default function Navigator({
       {!navigating && <AppNav signedIn={Boolean(user)} />}
 
       {!navigating && (
-        <aside aria-label="Planejar rota" className="z-20 flex h-[60dvh] min-h-0 max-h-[60dvh] shrink-0 flex-col overflow-y-scroll overscroll-y-contain touch-pan-y [-webkit-overflow-scrolling:touch] bg-panel max-lg:rounded-t-2xl wide:h-auto wide:max-h-none wide:w-96 wide:rounded-none wide:border-r wide:border-edge short:w-80">
+        <aside aria-label="Planejar rota" className="z-20 flex h-[58dvh] min-h-0 max-h-[58dvh] shrink-0 flex-col overflow-hidden bg-panel max-lg:rounded-t-2xl wide:h-auto wide:max-h-none wide:w-96 wide:rounded-none wide:border-r wide:border-edge short:w-80">
           {planner()}
         </aside>
       )}
@@ -724,7 +724,7 @@ export default function Navigator({
   function planner() {
     return (
       <>
-      <WeatherAdvice lat={origin.lat} lng={origin.lng} />
+      <div className="shrink-0"><WeatherAdvice lat={origin.lat} lng={origin.lng} /></div>
       <RoutePlanner
         origin={origin}
         originIsGps={origin.id === "gps"}
