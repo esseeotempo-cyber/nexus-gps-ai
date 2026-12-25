@@ -82,7 +82,7 @@ export default function RoutePlanner({
   const waze = destination ? `https://waze.com/ul?ll=${destination.lat},${destination.lng}&navigate=yes` : "";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex flex-col">
       <div className="space-y-2 p-4 pb-3">
         <PlaceSearch
           label="Origem"
@@ -125,7 +125,7 @@ export default function RoutePlanner({
         />
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
+      <div className="px-4 pb-8">
         {!destination && (
           <div className="space-y-6 pt-1">
             {saved.length > 0 && (
