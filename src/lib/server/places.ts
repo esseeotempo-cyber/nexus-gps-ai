@@ -101,7 +101,7 @@ function toHit(f: PhotonFeature): PlaceHit {
 }
 
 export async function geocode(q: string, near?: LngLat): Promise<PlaceHit[]> {
-  const coords = q.match(/^\\s*(-?\\d{1,2}\\.\\d+)\\s*[,; ]\\s*(-?\\d{1,3}\\.\\d+)\\s*$/);
+  const coords = q.match(/^\s*(-?\d{1,2}\.\d+)\s*[,; ]\s*(-?\d{1,3}\.\d+)\s*$/);
   if (coords) {
     const lat = Number(coords[1]);
     const lng = Number(coords[2]);
@@ -129,7 +129,7 @@ export async function geocode(q: string, near?: LngLat): Promise<PlaceHit[]> {
     const bias = near ? `&lon=${near[0].toFixed(3)}&lat=${near[1].toFixed(3)}&location_bias_scale=0.4` : "";
     try {
       const data = await fetchJson<{ features: PhotonFeature[] }>(
-        `${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=10${bias}&lang=pt`,
+        `${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=10${bias}`,
         { ttl: 3600, timeout: 8000 },
       );
       hits = (data.features ?? []).map(toHit);
@@ -152,7 +152,7 @@ export async function geocode(q: string, near?: LngLat): Promise<PlaceHit[]> {
 export async function reverse(p: LngLat): Promise<PlaceHit | null> {
   try {
     const data = await fetchJson<{ features: PhotonFeature[] }>(
-      `${PHOTON}/reverse?lon=${p[0].toFixed(6)}&lat=${p[1].toFixed(6)}&limit=1&lang=pt`,
+      `${PHOTON}/reverse?lon=${p[0].toFixed(6)}&lat=${p[1].toFixed(6)}&limit=1`,
       { ttl: 3600, timeout: 8000 },
     );
     if (data.features?.[0]) return toHit(data.features[0]);
