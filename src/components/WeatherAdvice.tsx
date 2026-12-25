@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Cloud, CloudFog, CloudRain, Sun, Wind } from "lucide-react";
+import { Cloud, CloudFog, CloudRain, Sun, Wind } from "lucide-react";
 import { api } from "@/lib/client/api";
 
 type Weather = {
