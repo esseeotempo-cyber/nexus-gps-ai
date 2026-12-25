@@ -556,7 +556,7 @@ export default function Navigator({
         </aside>
       )}
 
-      <div className={`relative flex min-h-0 min-w-0 flex-1 max-lg:h-[32dvh] max-lg:flex-none ${street ? "flex-col short:flex-row lg:flex-row" : ""}`}>
+      <div className={`relative flex min-h-0 min-w-0 flex-1 ${!navigating ? "max-lg:h-[32dvh] max-lg:flex-none" : "max-lg:h-full max-lg:flex-1"} ${street ? "flex-col short:flex-row lg:flex-row" : ""}`}>
         {street && (
           <div className="h-[40%] shrink-0 short:h-full short:w-[42%] lg:h-full lg:w-[44%]">
             <StreetPanel getTarget={streetTarget} moving={navigating} onClose={() => setStreet(false)} />
@@ -652,9 +652,9 @@ export default function Navigator({
                     )}
                     <Speed nav={nav} />
                   </div>
-                  {driver && !street && (
-                    <div className="hidden sm:block short:hidden">
-                      {routePath && <RouteRadar path={routePath} at={nav.at} heading={routePath.headingAt(nav.at, 8)} />}
+                  {!street && routePath && (
+                    <div className="shrink-0">
+                      <RouteRadar path={routePath} at={nav.at} heading={routePath.headingAt(nav.at, 8)} />
                     </div>
                   )}
                 </div>
