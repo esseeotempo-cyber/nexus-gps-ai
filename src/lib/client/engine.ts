@@ -68,7 +68,7 @@ export class NavEngine {
   private at = 0;
   private speed = 0;
   private accuracy = 5;
-  private gpsQuality: FusionResult["quality"] = "boa";
+  private gpsQuality: FusionResult["quality"] = "sem sinal";
   private gpsStale = false;
   private paused = false;
   private rate = 1;
