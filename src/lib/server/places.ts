@@ -172,6 +172,14 @@ export const POI_TAGS: Record<PoiCategory, string> = {
   parking: "amenity:parking",
   charging: "amenity:charging_station",
   repair: "shop:car_repair",
+  supermarket: "shop:supermarket",
+  convenience: "shop:convenience",
+  bakery: "shop:bakery",
+  shopping: "shop:mall",
+  bank: "amenity:bank",
+  atm: "amenity:atm",
+  car_wash: "amenity:car_wash",
+  toilets: "amenity:toilets",
 };
 
 async function poisNear(p: LngLat, category: PoiCategory, radiusKm: number, limit: number): Promise<Poi[]> {
