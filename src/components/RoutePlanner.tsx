@@ -256,7 +256,7 @@ export default function RoutePlanner({
                     );
                   })}
                 </ul>
-                <div className="flex gap-2">
+                <div className="sticky bottom-0 z-20 flex gap-2 border-t border-edge bg-panel/95 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
                   <button type="button" onClick={() => onStart("gps")} className="btn-primary min-h-13 flex-1 text-lg">
                     Iniciar
                   </button>
