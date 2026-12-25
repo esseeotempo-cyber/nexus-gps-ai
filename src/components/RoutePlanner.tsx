@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Crosshair, ExternalLink, Flag, Loader2, Play, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Crosshair, ExternalLink, Flag, Loader2, Play, X } from "lucide-react";
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import { fmtDistance, fmtDuration, PLACE_CATEGORIES, POI_LABELS } from "@/lib/format";
@@ -37,6 +37,7 @@ export default function RoutePlanner({
   onDestination,
   onClear,
   onRemoveStop,
+  onMoveStop,
   onSettings,
   onPick,
   onStart,
@@ -63,6 +64,7 @@ export default function RoutePlanner({
   onDestination: (p: PlaceHit) => void;
   onClear: () => void;
   onRemoveStop: (id: string) => void;
+  onMoveStop: (id: string, direction: -1 | 1) => void;
   onSettings: (s: Partial<Settings>) => void;
   onPick: (id: string) => void;
   onStart: (mode: "gps" | "simulation") => void;
@@ -97,9 +99,17 @@ export default function RoutePlanner({
           <div key={s.id} className="flex min-h-11 items-center gap-2.5 rounded-xl bg-raised pl-3">
             <span className="num w-5 text-center font-bold text-route">{i + 1}</span>
             <span className="min-w-0 flex-1 truncate">{s.name}</span>
-            <button type="button" onClick={() => onRemoveStop(s.id)} aria-label={`Remover parada ${s.name}`} className="grid size-11 place-items-center text-muted hover:text-ink">
-              <X className="size-5" aria-hidden />
-            </button>
+            <div className="flex shrink-0 items-center">
+              <button type="button" onClick={() => onMoveStop(s.id, -1)} disabled={i === 0} aria-label={`Mover ${s.name} para cima`} title="Antecipar parada" className="grid size-10 place-items-center text-muted hover:text-ink disabled:opacity-25">
+                <ArrowUp className="size-4" aria-hidden />
+              </button>
+              <button type="button" onClick={() => onMoveStop(s.id, 1)} disabled={i === stops.length - 1} aria-label={`Mover ${s.name} para baixo`} title="Adiar parada" className="grid size-10 place-items-center text-muted hover:text-ink disabled:opacity-25">
+                <ArrowDown className="size-4" aria-hidden />
+              </button>
+              <button type="button" onClick={() => onRemoveStop(s.id)} aria-label={`Remover parada ${s.name}`} title="Remover parada" className="grid size-10 place-items-center text-muted hover:text-ink">
+                <X className="size-5" aria-hidden />
+              </button>
+            </div>
           </div>
         ))}
         <PlaceSearch
