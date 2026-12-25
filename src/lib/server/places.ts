@@ -140,9 +140,7 @@ export async function geocode(q: string, near?: LngLat): Promise<PlaceHit[]> {
 
   // Se ambos os provedores falharem, devolve erro 502 em vez de uma lista vazia
   // que aparenta ser uma busca válida sem resultados.
-  if (!hits.length && photonError && geoapifyError) throw photonError;
-  if (!hits.length && photonError && !GEOAPIFY_KEY) throw photonError;
-  if (!hits.length && geoapifyError && photonError) throw geoapifyError;
+  if (!hits.length && (photonError || geoapifyError)) throw photonError ?? geoapifyError;
 
   const seen = new Set<string>();
   return hits.filter((h) => {
