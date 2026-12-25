@@ -355,7 +355,7 @@ function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; c
 function PoiChips({ category, loading, onPois }: { category: PoiCategory | null; loading: boolean; onPois: (c: PoiCategory | null) => void }) {
   return (
     <div className="flex flex-wrap gap-2">
-      {(["fuel", "restaurant", "cafe", "hotel", "charging", "pharmacy"] as PoiCategory[]).map((c) => (
+      {(["fuel", "restaurant", "cafe", "hotel", "charging", "pharmacy", "supermarket", "convenience", "bakery", "shopping", "bank", "atm", "car_wash", "toilets"] as PoiCategory[]).map((c) => (
         <Toggle key={c} on={category === c} onClick={() => onPois(category === c ? null : c)}>
           {category === c && loading ? "Buscando…" : POI_LABELS[c]}
         </Toggle>
