@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Crosshair, ExternalLink, Flag, Loader2, Play, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Crosshair, ExternalLink, Flag, Loader2, Play, X } from "lucide-react";
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import { fmtDistance, fmtDuration, PLACE_CATEGORIES, POI_LABELS } from "@/lib/format";
@@ -37,11 +37,13 @@ export default function RoutePlanner({
   onDestination,
   onClear,
   onRemoveStop,
+  onMoveStop,
   onSettings,
   onPick,
   onStart,
   onRetry,
   onPois,
+  onAddPoi,
 }: {
   origin: PlaceHit;
   originIsGps: boolean;
@@ -63,11 +65,13 @@ export default function RoutePlanner({
   onDestination: (p: PlaceHit) => void;
   onClear: () => void;
   onRemoveStop: (id: string) => void;
+  onMoveStop: (id: string, direction: -1 | 1) => void;
   onSettings: (s: Partial<Settings>) => void;
   onPick: (id: string) => void;
   onStart: (mode: "gps" | "simulation") => void;
   onRetry: () => void;
   onPois: (c: PoiCategory | null) => void;
+  onAddPoi: (p: Poi) => void;
 }) {
   const profileId = useId();
   const near: LngLat = [origin.lng, origin.lat];
@@ -97,9 +101,17 @@ export default function RoutePlanner({
           <div key={s.id} className="flex min-h-11 items-center gap-2.5 rounded-xl bg-raised pl-3">
             <span className="num w-5 text-center font-bold text-route">{i + 1}</span>
             <span className="min-w-0 flex-1 truncate">{s.name}</span>
-            <button type="button" onClick={() => onRemoveStop(s.id)} aria-label={`Remover parada ${s.name}`} className="grid size-11 place-items-center text-muted hover:text-ink">
-              <X className="size-5" aria-hidden />
-            </button>
+            <div className="flex shrink-0 items-center">
+              <button type="button" onClick={() => onMoveStop(s.id, -1)} disabled={i === 0} aria-label={`Mover ${s.name} para cima`} title="Antecipar parada" className="grid size-10 place-items-center text-muted hover:text-ink disabled:opacity-25">
+                <ArrowUp className="size-4" aria-hidden />
+              </button>
+              <button type="button" onClick={() => onMoveStop(s.id, 1)} disabled={i === stops.length - 1} aria-label={`Mover ${s.name} para baixo`} title="Adiar parada" className="grid size-10 place-items-center text-muted hover:text-ink disabled:opacity-25">
+                <ArrowDown className="size-4" aria-hidden />
+              </button>
+              <button type="button" onClick={() => onRemoveStop(s.id)} aria-label={`Remover parada ${s.name}`} title="Remover parada" className="grid size-10 place-items-center text-muted hover:text-ink">
+                <X className="size-5" aria-hidden />
+              </button>
+            </div>
           </div>
         ))}
         <PlaceSearch
@@ -287,9 +299,23 @@ export default function RoutePlanner({
                   <h2 className="mb-2 text-base font-bold">No caminho</h2>
                   <PoiChips category={poiCategory} loading={poiLoading} onPois={onPois} />
                   {poiCategory && !poiLoading && (
-                    <p className="mt-2 text-sm text-muted">
-                      {pois.length ? `${pois.length} no mapa, nos próximos 60 km. Toque em um para adicionar como parada.` : "Nada mapeado perto da rota nesta categoria."}
-                    </p>
+                    pois.length ? (
+                      <ul className="mt-2 space-y-2" aria-label="Pontos de interesse próximos à rota">
+                        {pois.map((poi) => (
+                          <li key={poi.id} className="flex items-center gap-3 rounded-xl border border-edge bg-raised px-3 py-2">
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-semibold">{poi.name}</span>
+                              <span className="block truncate text-xs text-muted">{poi.detail || POI_LABELS[poi.category]} · {fmtDistance(poi.distance)}</span>
+                            </span>
+                            <button type="button" onClick={() => onAddPoi(poi)} disabled={stops.length >= 6 || stops.some((stop) => stop.id === poi.id)} className="btn-quiet min-h-10 shrink-0 px-3 text-sm disabled:opacity-40">
+                              {stops.some((stop) => stop.id === poi.id) ? "Adicionada" : "Adicionar"}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-2 text-sm text-muted">Nada mapeado perto da rota nesta categoria.</p>
+                    )
                   )}
                 </section>
                 <p className="flex flex-wrap gap-x-5 text-sm font-semibold">
