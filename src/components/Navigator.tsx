@@ -551,12 +551,12 @@ export default function Navigator({
       {!navigating && <AppNav signedIn={Boolean(user)} />}
 
       {!navigating && (
-        <aside aria-label="Planejar rota" className="z-20 flex h-[58dvh] min-h-0 max-h-[58dvh] shrink-0 flex-col overflow-hidden bg-panel max-lg:rounded-t-2xl wide:h-auto wide:max-h-none wide:w-96 wide:rounded-none wide:border-r wide:border-edge short:w-80">
+        <aside aria-label="Planejar rota" className="z-20 flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain touch-pan-y [webkit-overflow-scrolling:touch] bg-panel max-lg:rounded-t-2xl wide:flex-none wide:max-h-none wide:w-96 wide:rounded-none wide:border-r wide:border-edge short:w-80">
           {planner()}
         </aside>
       )}
 
-      <div className={`relative flex min-h-0 min-w-0 flex-1 ${street ? "flex-col short:flex-row lg:flex-row" : ""}`}>
+      <div className={`relative flex min-h-0 min-w-0 flex-1 max-lg:h-[32dvh] max-lg:flex-none ${street ? "flex-col short:flex-row lg:flex-row" : ""}`}>
         {street && (
           <div className="h-[40%] shrink-0 short:h-full short:w-[42%] lg:h-full lg:w-[44%]">
             <StreetPanel getTarget={streetTarget} moving={navigating} onClose={() => setStreet(false)} />
