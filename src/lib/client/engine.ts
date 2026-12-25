@@ -302,16 +302,18 @@ export class NavEngine {
     // Snap-lock: when GPS is imprecise, stay on route geometry, not raw
     // This is the key to "imprecise" fix: never show raw off-road jitter
     if (snap.offset < 45) {
-      // If on-route, the effective position for navigation is the map-matched one
-      // But we keep fused for display smoothing direction
-      // We set at to snap.at, but we also gently lerp to avoid teleport
-      const maxStep = this.speed * dt + 12;
-      const delta = snap.at - this.at;
-      if (Math.abs(delta) > maxStep && this.status === "active") {
-        // Large jump -> interpolate, don't teleport
-        this.at += Math.sign(delta) * Math.min(Math.abs(delta), maxStep);
+      // Keep the vehicle marker attached to the route and suppress small GPS oscillations.
+      // While driving, progress is nearly monotonic; allow only a tiny rollback for corrections.
+      const candidate = snap.at;
+      if (this.status === "active" && dt > 0 && dt < 5) {
+        const maxForward = Math.max(10, this.speed * dt * 1.8 + 7);
+        const bounded = Math.max(this.at - 2, Math.min(candidate, this.at + maxForward));
+        const delta = bounded - this.at;
+        const accuracyWeight = fused.accuracy <= 12 ? 0.42 : fused.accuracy <= 25 ? 0.28 : 0.16;
+        // Ignore sub-metre jitter and blend larger corrections gradually.
+        if (Math.abs(delta) >= 0.8) this.at += delta * accuracyWeight;
       } else {
-        this.at = snap.at;
+        this.at = candidate;
       }
     }
 
