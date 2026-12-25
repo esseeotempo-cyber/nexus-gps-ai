@@ -125,7 +125,15 @@ export type PoiCategory =
   | "hospital"
   | "parking"
   | "charging"
-  | "repair";
+  | "repair"
+  | "supermarket"
+  | "convenience"
+  | "bakery"
+  | "shopping"
+  | "bank"
+  | "atm"
+  | "car_wash"
+  | "toilets";
 
 export type StreetPhoto = {
   id: string;

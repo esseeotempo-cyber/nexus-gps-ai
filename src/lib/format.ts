@@ -79,6 +79,14 @@ export const POI_LABELS: Record<PoiCategory, string> = {
   parking: "Estacionamento",
   charging: "Recarga elétrica",
   repair: "Oficinas",
+  supermarket: "Supermercados",
+  convenience: "Lojas de conveniência",
+  bakery: "Padarias",
+  shopping: "Centros comerciais",
+  bank: "Bancos",
+  atm: "Caixas eletrônicos",
+  car_wash: "Lava-rápidos",
+  toilets: "Banheiros",
 };
 
 export const PLACE_CATEGORIES: Record<string, string> = {

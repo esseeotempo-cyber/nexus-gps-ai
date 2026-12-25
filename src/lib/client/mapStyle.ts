@@ -18,8 +18,8 @@ const surface: ExpressionSpecification = ["!=", ["get", "brunnel"], "tunnel"];
 const name: ExpressionSpecification = ["coalesce", ["get", "name:pt"], ["get", "name"]];
 
 const ROADS: { id: string; classes: string[]; color: string; w: [number, number, number]; min: number }[] = [
-  { id: "service", classes: ["service", "track", "busway"], color: "#39404f", w: [0, 1, 9], min: 14 },
-  { id: "minor", classes: ["minor"], color: "#4a5262", w: [0.2, 2.6, 18], min: 12 },
+  { id: "service", classes: ["service", "track", "busway"], color: "#39404f", w: [0.35, 1.4, 9], min: 12 },
+  { id: "minor", classes: ["minor", "street", "residential", "unclassified"], color: "#4a5262", w: [0.35, 2.8, 18], min: 10 },
   { id: "tertiary", classes: ["tertiary"], color: "#545d6e", w: [0.6, 4, 24], min: 10 },
   { id: "secondary", classes: ["secondary"], color: "#5d6678", w: [1, 5, 28], min: 9 },
   { id: "primary", classes: ["primary"], color: "#687286", w: [1.6, 6, 32], min: 7 },
@@ -56,7 +56,9 @@ export const mapStyle: StyleSpecification = {
   sources: {
     osm: {
       type: "vector",
-      url: "https://tiles.openfreemap.org/planet",
+      url: "https://tiles.openfreemap.org/planet/latest",
+      minzoom: 0,
+      maxzoom: 14,
       attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
     },
     dem: {
@@ -183,7 +185,7 @@ export const mapStyle: StyleSpecification = {
       type: "symbol",
       source: "osm",
       "source-layer": "transportation_name",
-      minzoom: 13.5,
+      minzoom: 11,
       filter: ["!", cls("path", "track")],
       layout: {
         "symbol-placement": "line",
