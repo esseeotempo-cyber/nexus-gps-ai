@@ -80,34 +80,43 @@ export class GpsFuser {
 
   // Main entry
   update(raw: RawFix, routeHeading: number | null): FusionResult {
-    // Keep short history for median / outlier detection
-    this.history.push(raw);
-    if (this.history.length > 8) this.history.shift();
-    this.lastRaw = raw;
+    // Reject malformed or very weak fixes before they can contaminate the filter.
+    if (
+      !Number.isFinite(raw.lng) ||
+      !Number.isFinite(raw.lat) ||
+      !Number.isFinite(raw.accuracy) ||
+      raw.accuracy <= 0 ||
+      raw.accuracy > 75
+    ) {
+      return this.predict(raw.time, Math.max(60, raw.accuracy || 60), routeHeading, true);
+    }
 
-    // Outlier rejection: jump beyond physical possibility
+    // Reject physically implausible jumps using the elapsed time and current motion.
+    // A bad fix is not added to history and does not replace lastRaw.
     if (this.state) {
       const prev = fromLocal(this.state.x, this.state.y, this.state.originLat, this.state.originLng);
-      const dt = Math.max(0.05, (raw.time - this.state.t) / 1000);
+      const dt = Math.max(0.05, Math.min(5, (raw.time - this.state.t) / 1000));
       const dist = distance([prev[0], prev[1]], [raw.lng, raw.lat]);
-      const maxSpeed = Math.max(36, (raw.speed ?? this.stateSpeed()) * 1.6 + 8); // m/s, ~130 km/h cap + margin
-      const maxJump = maxSpeed * dt + raw.accuracy * 2.5;
-      // If jump is huge and accuracy is poor, discard as spike
-      if (dist > maxJump && raw.accuracy > 25) {
-        // Inflate measurement noise heavily -> trust prediction
-        // Fall through to prediction with high R
-        return this.predict(raw.time, raw.accuracy * 3, routeHeading, true);
+      const measuredSpeed = raw.speed !== null && Number.isFinite(raw.speed) ? Math.max(0, raw.speed) : 0;
+      const expectedSpeed = Math.max(this.stateSpeed(), measuredSpeed);
+      const maxJump = Math.max(18, expectedSpeed * dt * 2.2 + Math.min(30, raw.accuracy * 1.15));
+      if (dist > maxJump && (raw.accuracy > 12 || dist > 45)) {
+        return this.predict(raw.time, Math.max(raw.accuracy * 2, 35), routeHeading, true);
       }
-      // Heading consistency check: if we have strong route heading and raw heading differs >70°, likely on parallel road -> lower weight
-      if (routeHeading !== null && raw.heading !== null && !Number.isNaN(raw.heading)) {
+      // Heading disagreement on a poor fix: retain the prediction rather than snapping sideways.
+      if (routeHeading !== null && raw.heading !== null && Number.isFinite(raw.heading)) {
         const diff = Math.abs(((raw.heading - routeHeading + 540) % 360) - 180);
-        if (diff > 65 && raw.accuracy > 20) {
-          return this.predictAndUpdate(raw, routeHeading, raw.accuracy * 1.8);
+        if (diff > 70 && raw.accuracy > 18) {
+          return this.predict(raw.time, raw.accuracy * 1.8, routeHeading, true);
         }
       }
     }
 
-    // Buffer heading & speed for smoothing (circular mean for heading)
+    // Only accepted fixes participate in the smoothing history.
+    this.history.push(raw);
+    if (this.history.length > 8) this.history.shift();
+    this.lastRaw = raw;
+
     if (raw.heading !== null && Number.isFinite(raw.heading)) {
       this.headingBuffer.push(raw.heading);
       if (this.headingBuffer.length > 5) this.headingBuffer.shift();
