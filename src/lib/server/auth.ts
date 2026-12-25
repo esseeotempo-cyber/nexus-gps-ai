@@ -4,7 +4,7 @@ import { and, eq, gt, lt } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema";
-import { normalizeSettings, type Settings } from "@/lib/settings";
+import { DEFAULT_SETTINGS, normalizeSettings, type Settings } from "@/lib/settings";
 import { HttpError } from "./http";
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
@@ -59,9 +59,9 @@ export async function destroySession() {
   jar.set(COOKIE, "", { ...(await cookieOptions()), maxAge: 0 });
 }
 
-export async function getUser(): Promise<SessionUser | null> {
+const GUEST_EMAIL = "visitante@nexus-gps-ai.local";  async function guestUser(): Promise<SessionUser> {   const select = { id: users.id, name: users.name, email: users.email, settings: users.settings, whatsappPhone: users.whatsappPhone, createdAt: users.createdAt };   const [existing] = await db.select(select).from(users).where(eq(users.email, GUEST_EMAIL));   if (existing) return { ...existing, settings: normalizeSettings(existing.settings) };   const [created] = await db.insert(users).values({ name: "Visitante", email: GUEST_EMAIL, passwordHash: "sem-login", settings: DEFAULT_SETTINGS }).returning(select);   return { ...created, settings: normalizeSettings(created.settings) }; }  export async function getUser(): Promise<SessionUser | null> {
   const token = (await cookies()).get(COOKIE)?.value;
-  if (!token) return null;
+  if (!token) return guestUser();
   const [row] = await db
     .select({
       id: users.id,
@@ -74,7 +74,7 @@ export async function getUser(): Promise<SessionUser | null> {
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, sha(token)), gt(sessions.expiresAt, new Date())));
-  return row ? { ...row, settings: normalizeSettings(row.settings) } : null;
+  return row ? { ...row, settings: normalizeSettings(row.settings) } : guestUser();
 }
 
 export async function requireUser(): Promise<SessionUser> {
