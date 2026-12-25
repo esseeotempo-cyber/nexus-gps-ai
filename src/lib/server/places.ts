@@ -108,29 +108,39 @@ export async function geocode(q: string, near?: LngLat): Promise<PlaceHit[]> {
     if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180)
       return [{ id: q, name: "Coordenadas", detail: `${lat}, ${lng}`, lat, lng }];
   }
-  const bias = near ? `&lon=${near[0].toFixed(3)}&lat=${near[1].toFixed(3)}&location_bias_scale=0.4` : "";
-  let hits: PlaceHit[] = [];
-  let photonError: unknown;
-  try {
-    const data = await fetchJson<{ features: PhotonFeature[] }>(
-      `${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=7${bias}&lang=pt`,
-      { ttl: 3600, timeout: 8000 },
-    );
-    hits = (data.features ?? []).map(toHit);
-  } catch (error) {
-    photonError = error;
-  }
 
-  // Geoapify é o provedor de contingência. A chave fica somente no servidor.
-  if (!hits.length && GEOAPIFY_KEY) {
+  let hits: PlaceHit[] = [];
+  let geoapifyError: unknown;
+  let photonError: unknown;
+
+  // Prioriza o Geoapify quando a chave está configurada: costuma oferecer
+  // melhor cobertura de endereços, números e vias urbanas no Brasil.
+  if (GEOAPIFY_KEY) {
     try {
       hits = await geoapifySearch(q, near);
     } catch (error) {
-      if (photonError) throw photonError;
-      throw error;
+      geoapifyError = error;
     }
   }
-  if (!hits.length && photonError) throw photonError;
+
+  // Photon/OpenStreetMap permanece como provedor principal sem chave e como
+  // contingência quando o Geoapify falha ou não encontra resultados.
+  if (!hits.length) {
+    const bias = near ? `&lon=${near[0].toFixed(3)}&lat=${near[1].toFixed(3)}&location_bias_scale=0.4` : "";
+    try {
+      const data = await fetchJson<{ features: PhotonFeature[] }>(
+        `${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=10${bias}`,
+        { ttl: 3600, timeout: 8000 },
+      );
+      hits = (data.features ?? []).map(toHit);
+    } catch (error) {
+      photonError = error;
+    }
+  }
+
+  // Se ambos os provedores falharem, devolve erro 502 em vez de uma lista vazia
+  // que aparenta ser uma busca válida sem resultados.
+  if (!hits.length && (photonError || geoapifyError)) throw photonError ?? geoapifyError;
 
   const seen = new Set<string>();
   return hits.filter((h) => {
@@ -142,7 +152,7 @@ export async function geocode(q: string, near?: LngLat): Promise<PlaceHit[]> {
 export async function reverse(p: LngLat): Promise<PlaceHit | null> {
   try {
     const data = await fetchJson<{ features: PhotonFeature[] }>(
-      `${PHOTON}/reverse?lon=${p[0].toFixed(6)}&lat=${p[1].toFixed(6)}&limit=1&lang=pt`,
+      `${PHOTON}/reverse?lon=${p[0].toFixed(6)}&lat=${p[1].toFixed(6)}&limit=1`,
       { ttl: 3600, timeout: 8000 },
     );
     if (data.features?.[0]) return toHit(data.features[0]);
