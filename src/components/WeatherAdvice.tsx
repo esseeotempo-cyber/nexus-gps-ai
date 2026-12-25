@@ -15,13 +15,6 @@ type Weather = {
   hours: { time: string; temperature: number; precipitation: number; code: number; wind: number }[];
 };
 
-function iconFor(label: string) {
-  if (label.includes("neblina")) return CloudFog;
-  if (label.includes("chuva") || label.includes("garoa") || label.includes("tempestade")) return CloudRain;
-  if (label.includes("limpo")) return Sun;
-  return Cloud;
-}
-
 export default function WeatherAdvice({ lat, lng }: { lat: number; lng: number }) {
   const [weather, setWeather] = useState<Weather | null>(null);
   const [failed, setFailed] = useState(false);
@@ -42,13 +35,12 @@ export default function WeatherAdvice({ lat, lng }: { lat: number; lng: number }
     </section>
   );
 
-  const WeatherIcon = iconFor(weather.label);
   const riskClass = weather.risk === "alto" ? "border-danger/50 bg-danger/10" : weather.risk === "moderado" ? "border-amber/50 bg-amber/10" : "border-ok/40 bg-ok/5";
   return (
     <section className={`mx-4 mt-3 rounded-xl border p-3 ${riskClass}`} aria-label="Previsão do tempo e orientação de direção">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <WeatherIcon className="size-5 shrink-0" aria-hidden />
+          {weather.label.includes("neblina") ? <CloudFog className="size-5 shrink-0" aria-hidden /> : weather.label.includes("chuva") || weather.label.includes("garoa") || weather.label.includes("tempestade") ? <CloudRain className="size-5 shrink-0" aria-hidden /> : weather.label.includes("limpo") ? <Sun className="size-5 shrink-0" aria-hidden /> : <Cloud className="size-5 shrink-0" aria-hidden />}
           <div className="min-w-0">
             <p className="text-sm font-bold">Clima para dirigir</p>
             <p className="truncate text-xs text-muted">{weather.label} · {weather.temperature}°C</p>
