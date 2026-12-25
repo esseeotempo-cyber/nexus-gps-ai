@@ -396,10 +396,9 @@ export async function weatherAt(p: LngLat): Promise<Weather> {
   const precipitation = Math.round(data.hourly.precipitation_probability[0] ?? 0);
   const wind = Math.round(data.current.wind_speed_10m);
   const guidance = drivingAdvice(code, precipitation, wind);
-  const now = Date.now();
   const hours = data.hourly.time
-    .map((time, i) => ({ time, timestamp: new Date(time).getTime(), i }))
-    .filter((item) => time >= data.current.time.slice(0, 13))
+    .map((time, i) => ({ time, i }))
+    .filter((item) => item.time >= data.current.time.slice(0, 13))
     .slice(0, 8)
     .map(({ time, i }) => ({
       time: time.slice(11, 16),
