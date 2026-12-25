@@ -20,6 +20,7 @@ import Dialog from "./Dialog";
 import { ManeuverCard, RoadNotice, RouteRadar, SimulationBar, Speed, TripBar } from "./NavHud";
 import RoutePlanner, { type SavedPlace } from "./RoutePlanner";
 import StreetPanel, { type StreetTarget } from "./StreetPanel";
+import WeatherAdvice from "./WeatherAdvice";
 
 const MapCanvas = dynamic(() => import("./MapCanvas"), { ssr: false });
 const DriverView = dynamic(() => import("./DriverView"), { ssr: false });
@@ -722,6 +723,8 @@ export default function Navigator({
 
   function planner() {
     return (
+      <>
+      <WeatherAdvice lat={origin.lat} lng={origin.lng} />
       <RoutePlanner
         origin={origin}
         originIsGps={origin.id === "gps"}
@@ -761,6 +764,7 @@ export default function Navigator({
         onPois={loadPois}
         onAddPoi={pickPoi}
       />
+      </>
     );
   }
 }
