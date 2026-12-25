@@ -759,6 +759,7 @@ export default function Navigator({
         onStart={start}
         onRetry={plan}
         onPois={loadPois}
+        onAddPoi={pickPoi}
       />
     );
   }
