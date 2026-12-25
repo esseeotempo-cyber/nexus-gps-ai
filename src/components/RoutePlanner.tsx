@@ -43,6 +43,7 @@ export default function RoutePlanner({
   onStart,
   onRetry,
   onPois,
+  onAddPoi,
 }: {
   origin: PlaceHit;
   originIsGps: boolean;
@@ -70,6 +71,7 @@ export default function RoutePlanner({
   onStart: (mode: "gps" | "simulation") => void;
   onRetry: () => void;
   onPois: (c: PoiCategory | null) => void;
+  onAddPoi: (p: Poi) => void;
 }) {
   const profileId = useId();
   const near: LngLat = [origin.lng, origin.lat];
@@ -297,9 +299,23 @@ export default function RoutePlanner({
                   <h2 className="mb-2 text-base font-bold">No caminho</h2>
                   <PoiChips category={poiCategory} loading={poiLoading} onPois={onPois} />
                   {poiCategory && !poiLoading && (
-                    <p className="mt-2 text-sm text-muted">
-                      {pois.length ? `${pois.length} no mapa, nos próximos 60 km. Toque em um para adicionar como parada.` : "Nada mapeado perto da rota nesta categoria."}
-                    </p>
+                    pois.length ? (
+                      <ul className="mt-2 space-y-2" aria-label="Pontos de interesse próximos à rota">
+                        {pois.map((poi) => (
+                          <li key={poi.id} className="flex items-center gap-3 rounded-xl border border-edge bg-raised px-3 py-2">
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-semibold">{poi.name}</span>
+                              <span className="block truncate text-xs text-muted">{poi.detail || POI_LABELS[poi.category]} · {fmtDistance(poi.distance)}</span>
+                            </span>
+                            <button type="button" onClick={() => onAddPoi(poi)} disabled={stops.length >= 6 || stops.some((stop) => stop.id === poi.id)} className="btn-quiet min-h-10 shrink-0 px-3 text-sm disabled:opacity-40">
+                              {stops.some((stop) => stop.id === poi.id) ? "Adicionada" : "Adicionar"}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-2 text-sm text-muted">Nada mapeado perto da rota nesta categoria.</p>
+                    )
                   )}
                 </section>
                 <p className="flex flex-wrap gap-x-5 text-sm font-semibold">
