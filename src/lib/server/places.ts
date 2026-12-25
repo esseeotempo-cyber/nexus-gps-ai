@@ -393,7 +393,8 @@ export async function weatherAt(p: LngLat): Promise<Weather> {
     { ttl: 900, timeout: 8000 },
   );
   const code = data.current.weather_code;
-  const precipitation = Math.round(data.hourly.precipitation_probability[0] ?? 0);
+  const currentHour = data.hourly.time.findIndex((time) => time.slice(0, 13) === data.current.time.slice(0, 13));
+  const precipitation = Math.round(data.hourly.precipitation_probability[Math.max(0, currentHour)] ?? 0);
   const wind = Math.round(data.current.wind_speed_10m);
   const guidance = drivingAdvice(code, precipitation, wind);
   const hours = data.hourly.time
