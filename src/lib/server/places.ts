@@ -3,6 +3,68 @@ import type { LngLat, PlaceHit, Poi, PoiCategory, StreetPhoto } from "@/lib/type
 import { fetchJson } from "./http";
 
 const PHOTON = process.env.PHOTON_URL || "https://photon.komoot.io";
+const GEOAPIFY_KEY = process.env.GEOAPIFY_API_KEY;
+
+type GeoapifyFeature = {
+  properties: {
+    place_id?: string;
+    osm_type?: string;
+    osm_id?: number;
+    name?: string;
+    housenumber?: string;
+    street?: string;
+    suburb?: string;
+    district?: string;
+    city?: string;
+    town?: string;
+    village?: string;
+    state?: string;
+    country?: string;
+    formatted?: string;
+    result_type?: string;
+  };
+  geometry: { coordinates: LngLat };
+};
+
+function geoapifyHit(f: GeoapifyFeature): PlaceHit {
+  const p = f.properties;
+  const street = [p.street, p.housenumber].filter(Boolean).join(", ");
+  const name = p.name || street || p.city || p.town || p.village || p.formatted || "Ponto no mapa";
+  const detail = [street, p.suburb, p.district, p.city || p.town || p.village, p.state, p.country]
+    .filter((v, i, arr) => v && v !== name && arr.indexOf(v) === i)
+    .join(", ");
+  return {
+    id: String(p.place_id || (p.osm_type && p.osm_id ? `${p.osm_type}${p.osm_id}` : `${f.geometry.coordinates[0]},${f.geometry.coordinates[1]}`)),
+    name,
+    detail: detail || p.formatted || "",
+    lat: f.geometry.coordinates[1],
+    lng: f.geometry.coordinates[0],
+    category: p.result_type,
+  };
+}
+
+async function geoapifySearch(q: string, near?: LngLat): Promise<PlaceHit[]> {
+  if (!GEOAPIFY_KEY) throw new Error("GEOAPIFY_API_KEY não configurada.");
+  const params = new URLSearchParams({ text: q, format: "geojson", limit: "7", lang: "pt", apiKey: GEOAPIFY_KEY });
+  if (near) params.set("bias", `proximity:${near[0]},${near[1]}`);
+  const data = await fetchJson<{ features?: GeoapifyFeature[] }>(
+    `https://api.geoapify.com/v1/geocode/autocomplete?${params.toString()}`,
+    { ttl: 3600, timeout: 8000 },
+  );
+  return (data.features ?? []).map(geoapifyHit);
+}
+
+async function geoapifyReverse(p: LngLat): Promise<PlaceHit | null> {
+  if (!GEOAPIFY_KEY) return null;
+  const params = new URLSearchParams({
+    lat: p[1].toFixed(6), lon: p[0].toFixed(6), format: "geojson", apiKey: GEOAPIFY_KEY, lang: "pt",
+  });
+  const data = await fetchJson<{ features?: GeoapifyFeature[] }>(
+    `https://api.geoapify.com/v1/geocode/reverse?${params.toString()}`,
+    { ttl: 3600, timeout: 8000 },
+  );
+  return data.features?.[0] ? geoapifyHit(data.features[0]) : null;
+}
 
 type PhotonFeature = {
   geometry: { coordinates: LngLat };
@@ -47,23 +109,47 @@ export async function geocode(q: string, near?: LngLat): Promise<PlaceHit[]> {
       return [{ id: q, name: "Coordenadas", detail: `${lat}, ${lng}`, lat, lng }];
   }
   const bias = near ? `&lon=${near[0].toFixed(3)}&lat=${near[1].toFixed(3)}&location_bias_scale=0.4` : "";
-  const data = await fetchJson<{ features: PhotonFeature[] }>(
-    `${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=7${bias}`,
-    { ttl: 3600, timeout: 8000 },
-  );
+  let hits: PlaceHit[] = [];
+  let photonError: unknown;
+  try {
+    const data = await fetchJson<{ features: PhotonFeature[] }>(
+      `${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=7${bias}&lang=pt`,
+      { ttl: 3600, timeout: 8000 },
+    );
+    hits = (data.features ?? []).map(toHit);
+  } catch (error) {
+    photonError = error;
+  }
+
+  // Geoapify é o provedor de contingência. A chave fica somente no servidor.
+  if (!hits.length && GEOAPIFY_KEY) {
+    try {
+      hits = await geoapifySearch(q, near);
+    } catch (error) {
+      if (photonError) throw photonError;
+      throw error;
+    }
+  }
+  if (!hits.length && photonError) throw photonError;
+
   const seen = new Set<string>();
-  return data.features.map(toHit).filter((h) => {
+  return hits.filter((h) => {
     const key = `${h.name}|${h.detail}`;
     return seen.has(key) ? false : (seen.add(key), true);
   });
 }
 
 export async function reverse(p: LngLat): Promise<PlaceHit | null> {
-  const data = await fetchJson<{ features: PhotonFeature[] }>(
-    `${PHOTON}/reverse?lon=${p[0].toFixed(6)}&lat=${p[1].toFixed(6)}&limit=1`,
-    { ttl: 3600, timeout: 8000 },
-  );
-  return data.features[0] ? toHit(data.features[0]) : null;
+  try {
+    const data = await fetchJson<{ features: PhotonFeature[] }>(
+      `${PHOTON}/reverse?lon=${p[0].toFixed(6)}&lat=${p[1].toFixed(6)}&limit=1&lang=pt`,
+      { ttl: 3600, timeout: 8000 },
+    );
+    if (data.features?.[0]) return toHit(data.features[0]);
+  } catch (error) {
+    if (!GEOAPIFY_KEY) throw error;
+  }
+  return geoapifyReverse(p);
 }
 
 export const POI_TAGS: Record<PoiCategory, string> = {
