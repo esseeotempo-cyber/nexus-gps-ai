@@ -746,6 +746,14 @@ export default function Navigator({
         }}
         onClear={clear}
         onRemoveStop={(id) => setStops((s) => s.filter((x) => x.id !== id))}
+        onMoveStop={(id, direction) => setStops((current) => {
+          const index = current.findIndex((item) => item.id === id);
+          const target = index + direction;
+          if (index < 0 || target < 0 || target >= current.length) return current;
+          const next = [...current];
+          [next[index], next[target]] = [next[target], next[index]];
+          return next;
+        })}
         onSettings={update}
         onPick={setActiveId}
         onStart={start}
