@@ -541,14 +541,24 @@ export class NavEngine {
 export class Voice {
   enabled = true;
   private voice: SpeechSynthesisVoice | null = null;
+  private selectedName = "";
   constructor() {
     if (!this.supported) return;
-    const pick = () => {
-      const all = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("pt"));
-      this.voice = all.find((v) => v.lang.toLowerCase().replace("_", "-") === "pt-br") ?? all[0] ?? null;
-    };
-    pick();
-    speechSynthesis.addEventListener?.("voiceschanged", pick);
+    this.refresh();
+    speechSynthesis.addEventListener?.("voiceschanged", () => this.refresh());
+  }
+  listVoices() {
+    return this.supported ? speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("pt")) : [];
+  }
+  select(name: string) {
+    this.selectedName = name;
+    this.refresh();
+  }
+  private refresh() {
+    const all = this.listVoices();
+    this.voice = (this.selectedName ? all.find((v) => v.name === this.selectedName) : null)
+      ?? all.find((v) => v.lang.toLowerCase().replace("_", "-") === "pt-br")
+      ?? all[0] ?? null;
   }
   get supported() {
     return typeof window !== "undefined" && "speechSynthesis" in window;
