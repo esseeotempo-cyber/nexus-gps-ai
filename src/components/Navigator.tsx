@@ -13,7 +13,7 @@ import { buildFusionSources } from "./FusionBadge";
 import GpsStatus from "./GpsStatus";
 import { roadName } from "@/lib/guidance";
 import { DEFAULT_SETTINGS, normalizeSettings, VIEW_MODES, type Settings, type ViewMode } from "@/lib/settings";
-import type { CopilotAction, Incident, IncidentType, LngLat, PlaceHit, Poi, PoiCategory, RouteOption, RoutesResponse, TrafficStatus } from "@/lib/types";
+import type { CopilotAction, Incident, IncidentType, LngLat, PlaceHit, Poi, PoiCategory, RouteOption, RoutesResponse, SpeedCamera, TrafficStatus } from "@/lib/types";
 import AppNav from "./AppNav";
 import CopilotPanel, { type Message } from "./CopilotPanel";
 import Dialog from "./Dialog";
@@ -613,6 +613,7 @@ export default function Navigator({
             onPickRoute={setActiveId}
             onPickPoi={pickPoi}
             onPickPoint={pickPoint}
+            onSpeedCameras={setSpeedCameras}
           />
           {driver && <DriverView engine={engine} nav={navRef} routeKey={routeKey} camera={camera} />}
 
@@ -791,6 +792,7 @@ export default function Navigator({
           return next;
         })}
         onSettings={update}
+        voiceOptions={voiceOptions}
         onPick={setActiveId}
         onStart={start}
         onRetry={plan}
