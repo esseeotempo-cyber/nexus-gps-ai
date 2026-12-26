@@ -8,7 +8,7 @@ import { INCIDENT_LABELS, SEVERITY_LABELS } from "@/lib/format";
 import type { Incident, LngLat, Poi, RouteOption } from "@/lib/types";
 
 type Props = {
-  view: "2d" | "aerial";
+  view: "2d" | "physical" | "aerial";
   hidden?: boolean;
   origin: LngLat;
   destination: LngLat | null;
@@ -184,10 +184,11 @@ export default function MapCanvas(props: Props) {
     const m = map.current;
     if (!m || !loaded) return;
       const aerial = view === "aerial";
+      const physical = view === "physical";
       m.setLayoutProperty("buildings", "visibility", aerial ? "visible" : "none");
-      m.setLayoutProperty("hills", "visibility", aerial ? "visible" : "none");
-      // Relevo real só no planejamento: ao seguir o carro ele custa quadros demais e o sombreamento basta.
-      m.setTerrain(aerial && !navigating ? { source: "dem", exaggeration: 1.15 } : null);
+      m.setLayoutProperty("hills", "visibility", aerial || physical ? "visible" : "none");
+      // O modo físico destaca o relevo em 2D; o modo aéreo mantém a perspectiva 3D.
+      m.setTerrain((aerial || physical) && !navigating ? { source: "dem", exaggeration: physical ? 1.35 : 1.15 } : null);
       if (!navigating) m.easeTo({ pitch: aerial ? 52 : 0, bearing: aerial ? m.getBearing() || -24 : 0, duration: 600 });
   }, [view, loaded, navigating]);
 
