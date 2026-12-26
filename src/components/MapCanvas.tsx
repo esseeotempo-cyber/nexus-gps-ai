@@ -50,14 +50,22 @@ function vehicleElement(): HTMLDivElement {
   return el;
 }
 
-export default function MapCanvas(props: Props) {
+
+function tileX(lng: number, zoom: number) {
+  return Math.floor(((lng + 180) / 360) * 2 ** zoom);
+}
+function tileY(lat: number, zoom: number) {
+  const rad = (Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI) / 180;
+  return Math.floor(((1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2) * 2 ** zoom);
+}
+\nexport default function MapCanvas(props: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const ready = useRef(false);
   const latest = useRef(props);
   const markers = useRef<Marker[]>([]);
   const vehicle = useRef<Marker | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(false);\n  const [offlineBusy, setOfflineBusy] = useState(false);\n  const [offlineStatus, setOfflineStatus] = useState("");
   useEffect(() => {
     latest.current = props;
   });
@@ -286,10 +294,71 @@ export default function MapCanvas(props: Props) {
     if (!hidden) map.current?.resize();
   }, [hidden]);
 
-  // O MapLibre altera as classes do próprio contêiner, por isso ele fica isolado.
+
+  const downloadVisibleArea = async () => {
+    const m = map.current;
+    if (!m || offlineBusy) return;
+    if (!navigator.onLine) { setOfflineStatus("Conecte-se à internet para baixar esta área."); return; }
+    setOfflineBusy(true);
+    setOfflineStatus("Preparando os mapas da área visível…");
+    try {
+      const metadataUrl = "https://tiles.openfreemap.org/backup_planet/latest";
+      const metadataResponse = await fetch(metadataUrl);
+      if (!metadataResponse.ok) throw new Error("Não foi possível acessar o serviço de mapas.");
+      const metadata = await metadataResponse.json() as { tiles?: string[] };
+      const template = metadata.tiles?.[0];
+      if (!template) throw new Error("O provedor não informou os endereços dos mapas.");
+      const bounds = m.getBounds();
+      const tiles = new Set<string>();
+      for (let z = 10; z <= 16; z++) {
+        const minX = tileX(bounds.getWest(), z);
+        const maxX = tileX(bounds.getEast(), z);
+        const minY = tileY(bounds.getNorth(), z);
+        const maxY = tileY(bounds.getSouth(), z);
+        for (let x = minX; x <= maxX; x++) for (let y = minY; y <= maxY; y++) {
+          tiles.add(template.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y)));
+        }
+      }
+      if (tiles.size > 3000) throw new Error("A área é grande demais. Aproxime o zoom e tente novamente (limite de 3.000 blocos).");
+      const cache = await caches.open("nexus-map-tiles-v1");
+      const queue = [...tiles];
+      let completed = 0;
+      let bytes = 0;
+      const workers = Array.from({ length: 4 }, async () => {
+        while (queue.length) {
+          const url = queue.shift();
+          if (!url) return;
+          if (await cache.match(url)) { completed++; continue; }
+          const response = await fetch(url);
+          if (!response.ok) throw new Error(`Falha ao baixar um bloco do mapa (HTTP ${response.status}).`);
+          const copy = response.clone();
+          const size = Number(response.headers.get("content-length") || 0);
+          bytes += size;
+          if (bytes > 50 * 1024 * 1024) throw new Error("O limite de 50 MB por download foi atingido. Aproxime o zoom e tente novamente.");
+          await cache.put(url, copy);
+          completed++;
+          setOfflineStatus(`Salvando mapas: ${completed}/${tiles.size} blocos`);
+        }
+      });
+      await Promise.all(workers);
+      await cache.put(metadataUrl, metadataResponse.clone());
+      setOfflineStatus(`Área salva para uso offline: ${completed} blocos de mapa.`);
+    } catch (error) {
+      setOfflineStatus(error instanceof Error ? error.message : "Não foi possível salvar os mapas.");
+    } finally {
+      setOfflineBusy(false);
+    }
+  };
+\n  // O MapLibre altera as classes do próprio contêiner, por isso ele fica isolado.
   return (
     <div className={`absolute inset-0 ${hidden ? "hidden" : ""}`} aria-label="Mapa" role="region">
       <div ref={box} className="size-full" />
+      <div className="absolute right-3 top-3 z-10 flex max-w-[min(90%,22rem)] flex-col items-end gap-1">
+        <button type="button" className="rounded-xl border border-white/70 bg-panel px-3 py-2 text-xs font-bold text-ink shadow-lg disabled:opacity-60" onClick={() => void downloadVisibleArea()} disabled={!loaded || offlineBusy}>
+          {offlineBusy ? "Salvando mapa…" : "Baixar área para offline"}
+        </button>
+        {offlineStatus && <p role="status" className="rounded-lg bg-panel/95 px-2 py-1 text-right text-xs text-ink shadow">{offlineStatus}</p>}
+      </div>
     </div>
   );
 }
