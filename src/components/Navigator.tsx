@@ -122,28 +122,48 @@ export default function Navigator({
   useEffect(() => { voice.current?.select(settings.voiceName); }, [settings.voiceName]);
   useEffect(() => { radarAlerts.current.clear(); }, [routeKey]);
 
-  // Alertas de radar independentes do motor: distância pela progressão GPS na rota.
+  // GPS e consulta de radares próximos também funcionam sem uma rota ativa.
   useEffect(() => {
-    if (!navigating || !nav || nav.mode !== "gps" || nav.status !== "active" || nav.gpsStale) return;
+    if (navigating || !("geolocation" in navigator)) return;
+    let alive = true;
+    const watch = navigator.geolocation.watchPosition((p) => {
+      if (!alive) return;
+      setFreeGps({ lat: p.coords.latitude, lng: p.coords.longitude, speedMps: p.coords.speed !== null && Number.isFinite(p.coords.speed) ? Math.max(0, p.coords.speed) : 0 });
+      const now = Date.now();
+      if (now - lastFreeRadarFetch.current < 30000) return;
+      lastFreeRadarFetch.current = now;
+      void api<SpeedCamera[]>("/api/speed-cameras?lat=" + p.coords.latitude + "&lng=" + p.coords.longitude)
+        .then((items) => { if (alive) setSpeedCameras(items); })
+        .catch(() => { if (alive) setToast("Não foi possível atualizar os radares próximos."); });
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 1500, timeout: 15000 });
+    return () => { alive = false; navigator.geolocation.clearWatch(watch); };
+  }, [navigating]);
+
+  // Alertas de radar independentes do motor: rota ativa ou localização GPS livre.
+  useEffect(() => {
+    if (navigating && (!nav || nav.mode !== "gps" || nav.status !== "active" || nav.gpsStale)) return;
+    if (!navigating && !freeGps) return;
+    const currentSpeedKmh = navigating ? nav!.speedKmh : Math.round(freeGps!.speedMps * 3.6 * settings.speedCalibrationFactor + (freeGps!.speedMps > 0.15 ? settings.speedCalibrationOffsetKmh : 0));
     for (const radar of speedCameras) {
-      const distance = radar.at - nav.at;
+      const distance = navigating ? radar.at - nav!.at : distanceMeters(freeGps!.lat, freeGps!.lng, radar.lat, radar.lng);
       if (distance < 0 || distance > 1000) continue;
       for (const threshold of [1000, 500, 200]) {
-        const key = `${radar.id}:${threshold}`;
+        const key = radar.id + ":" + threshold;
         if (distance <= threshold && !radarAlerts.current.has(key)) {
           radarAlerts.current.add(key);
-          voice.current?.say(threshold === 1000 ? `Radar a um quilômetro.` : threshold === 500 ? `Radar a quinhentos metros.` : `Radar a duzentos metros.`, "info");
+          const message = threshold === 1000 ? "Radar a um quilômetro." : threshold === 500 ? "Radar a quinhentos metros." : "Radar a duzentos metros.";
+          voice.current?.say(message, "guide");
           break;
         }
       }
       const limit = radar.maxspeed ? Number.parseInt(radar.maxspeed, 10) : NaN;
-      const overspeedKey = `${radar.id}:overspeed`;
-      if (Number.isFinite(limit) && limit > 0 && distance <= 300 && nav.speedKmh > limit + 3 && !radarAlerts.current.has(overspeedKey)) {
+      const overspeedKey = radar.id + ":overspeed";
+      if (Number.isFinite(limit) && limit > 0 && distance <= 300 && currentSpeedKmh > limit + 3 && !radarAlerts.current.has(overspeedKey)) {
         radarAlerts.current.add(overspeedKey);
-        voice.current?.say(`Atenção. Você está acima do limite de ${limit} quilômetros por hora. Reduza a velocidade.`, "guide");
+        voice.current?.say("Atenção. Você está acima do limite de " + limit + " quilômetros por hora. Reduza a velocidade.", "guide");
       }
     }
-  }, [navigating, nav, speedCameras]);
+  }, [navigating, nav, freeGps, speedCameras, settings.speedCalibrationFactor, settings.speedCalibrationOffsetKmh]);
   useEffect(() => engine.current?.setLead(lead), [lead, routeKey]);
 
   const update = useCallback(
