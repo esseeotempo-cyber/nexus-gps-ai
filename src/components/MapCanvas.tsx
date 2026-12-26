@@ -113,6 +113,7 @@ export default function MapCanvas(props: Props) {
       m.addSource("alts", { type: "geojson", data: empty });
       m.addSource("done", { type: "geojson", data: empty });
       m.addSource("main", { type: "geojson", data: empty });
+      m.addSource("nav-active", { type: "geojson", data: empty });
       const add = (id: string, source: string, color: string, w: number, opacity = 1) =>
         m.addLayer(
           {
@@ -133,6 +134,9 @@ export default function MapCanvas(props: Props) {
       add("done-line", "done", "#aab6c0", 6);
       add("main-case", "main", "#ffffff", 12);
       add("main-line", "main", "#1769aa", 7);
+      // Camada exclusiva da navegação ativa: não altera a rota de pré-visualização nem o mapa-base.
+      add("nav-active-case", "nav-active", "#102a43", 14, 0.98);
+      add("nav-active-line", "nav-active", "#00a6ff", 8, 0.98);
       m.on("click", "alts-line", (e) => {
         const id = e.features?.[0]?.properties?.id as string | undefined;
         if (id) latest.current.onPickRoute(id);
@@ -192,7 +196,7 @@ export default function MapCanvas(props: Props) {
       }
       if (now - lastTrim > 700) {
         lastTrim = now;
-        (m.getSource("main") as GeoJSONSource).setData(line(e.path.slice(at, e.path.length), "main"));
+        (m.getSource("nav-active") as GeoJSONSource).setData(line(e.path.slice(at, e.path.length), "nav-active"));
       }
     };
     frame = requestAnimationFrame(loop);
@@ -229,7 +233,8 @@ export default function MapCanvas(props: Props) {
       const active = routes.find((r) => r.id === activeId);
       const alts = navigating ? [] : routes.filter((r) => r.id !== activeId);
       (m.getSource("alts") as GeoJSONSource).setData({ type: "FeatureCollection", features: alts.map((r) => line(r.coords, r.id)) });
-      (m.getSource("main") as GeoJSONSource).setData(active ? line(active.coords, active.id) : empty);
+      (m.getSource("main") as GeoJSONSource).setData(active && !navigating ? line(active.coords, active.id) : empty);
+      (m.getSource("nav-active") as GeoJSONSource).setData(navigating && active ? line(active.coords, active.id) : empty);
       (m.getSource("done") as GeoJSONSource).setData(navigating && active ? line(active.coords, active.id) : empty);
       if (active && !navigating) {
         const b = new maplibregl.LngLatBounds();
