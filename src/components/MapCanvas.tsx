@@ -71,14 +71,16 @@ export default function MapCanvas(props: Props) {
       style: mapStyle,
       center: p.origin,
       zoom: 15.2,
-      pitch: p.view === "aerial" ? 58 : 0,
+      pitch: p.view === "aerial" ? 52 : 0,
       bearing: p.view === "aerial" ? -24 : 0,
       maxPitch: 75,
+      canvasContextAttributes: { antialias: true },
       attributionControl: { compact: true },
       dragRotate: true,
     });
     map.current = m;
     m.on("load", () => {
+      m.resize();
       m.addSource("alts", { type: "geojson", data: empty });
       m.addSource("done", { type: "geojson", data: empty });
       m.addSource("main", { type: "geojson", data: empty });
@@ -153,7 +155,7 @@ export default function MapCanvas(props: Props) {
         m.jumpTo({
           center: [lng, lat],
           bearing: heading,
-          pitch: view === "aerial" ? 64 : 0,
+          pitch: view === "aerial" ? 52 : 0,
           // Longe do alvo (acabou de iniciar), vai direto; depois ajusta com suavidade.
           zoom: Math.abs(zoom - m.getZoom()) > 2 ? zoom : m.getZoom() + (zoom - m.getZoom()) * (1 - Math.exp(-dt * 2)),
           padding: { top: h * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
@@ -186,7 +188,7 @@ export default function MapCanvas(props: Props) {
       m.setLayoutProperty("hills", "visibility", aerial ? "visible" : "none");
       // Relevo real só no planejamento: ao seguir o carro ele custa quadros demais e o sombreamento basta.
       m.setTerrain(aerial && !navigating ? { source: "dem", exaggeration: 1.15 } : null);
-      if (!navigating) m.easeTo({ pitch: aerial ? 58 : 0, bearing: aerial ? m.getBearing() || -24 : 0, duration: 600 });
+      if (!navigating) m.easeTo({ pitch: aerial ? 52 : 0, bearing: aerial ? m.getBearing() || -24 : 0, duration: 600 });
   }, [view, loaded, navigating]);
 
   // Rotas.

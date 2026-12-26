@@ -10,6 +10,10 @@ export const dynamic = "force-dynamic";
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
+function isMissingTable(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "42P01";
+}
+
 function point(value: unknown, name: unknown): PlaceHit | null {
   if (typeof value !== "string") return null;
   const [lat, lng] = value.split(",").map(Number);
@@ -23,7 +27,10 @@ export default async function HomePage({ searchParams }: { searchParams: Search 
     ? await Promise.all([
         db.select().from(places).where(eq(places.userId, user.id)).orderBy(desc(places.updatedAt)).limit(20),
         recentDrives(user.id),
-      ])
+      ]).catch((error: unknown) => {
+        if (isMissingTable(error)) return [[], []] as [never[], never[]];
+        throw error;
+      })
     : [[], []];
   return (
     <Navigator

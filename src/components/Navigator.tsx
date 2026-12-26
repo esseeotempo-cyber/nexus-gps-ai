@@ -558,7 +558,7 @@ export default function Navigator({
         </aside>
       )}
 
-      <div className={`relative flex min-h-0 min-w-0 flex-1 ${!navigating ? "max-lg:h-[32dvh] max-lg:flex-none" : "max-lg:h-full max-lg:flex-1"} ${street ? "flex-col short:flex-row lg:flex-row" : ""}`}>
+      <div className={`map-pane relative flex min-h-[55dvh] min-w-0 flex-1 overflow-hidden lg:min-h-screen ${!navigating ? "max-lg:h-[32dvh]" : "max-lg:h-full"} ${street ? "flex-col short:flex-row lg:flex-row" : ""}`}>
         {street && (
           <div className="h-[40%] shrink-0 short:h-full short:w-[42%] lg:h-full lg:w-[44%]">
             <StreetPanel getTarget={streetTarget} moving={navigating} onClose={() => setStreet(false)} />

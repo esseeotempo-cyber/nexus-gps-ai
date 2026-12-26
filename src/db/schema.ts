@@ -10,6 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Settings } from "@/lib/settings";
+import type { OfflineCatalog } from "@/lib/catalog";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -189,3 +190,10 @@ export const shares = pgTable(
   },
   (t) => [index("shares_user_idx").on(t.userId)],
 );
+
+/** Latest published OSM package manifest; package binaries live on a CDN. */
+export const nexusCatalog = pgTable("nexus_catalog", {
+  id: text("id").primaryKey(),
+  manifest: jsonb("manifest").$type<OfflineCatalog>().notNull(),
+  updatedAt: updatedAt(),
+});

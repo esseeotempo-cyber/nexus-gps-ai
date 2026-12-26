@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CalendarDays, Map, MapPin, User } from "lucide-react";
+import { AlertTriangle, CalendarDays, Download, Map, MapPin, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -9,6 +9,7 @@ const ITEMS = [
   { href: "/lugares", label: "Lugares", Icon: MapPin },
   { href: "/viagens", label: "Viagens", Icon: CalendarDays },
   { href: "/alertas", label: "Alertas", Icon: AlertTriangle },
+  { href: "/mapas-offline", label: "Mapas Offline", Icon: Download },
 ];
 
 export default function AppNav({ signedIn }: { signedIn: boolean }) {

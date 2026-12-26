@@ -5,15 +5,63 @@ import { catalogSchema, type OfflineCatalog, type OfflinePackage } from "@/lib/c
 import { isOfflinePackageInstalled, markOfflinePackageInstalled, unmarkOfflinePackageInstalled } from "@/lib/client/offlineSearch";
 
 const CACHE_NAME = "nexus-osm-packages-v1";
+const absoluteUrl = (url: string) => new URL(url, window.location.origin).href;
 const fileList = (pkg: OfflinePackage) => Object.values(pkg.files).filter((file) => file !== null);
 const formatBytes = (value: number | null) => {
   if (!value) return "Tamanho ainda não publicado";
-  return value >= 1_000_000_000 ? `${(value / 1_000_000_000).toFixed(1)} GB` : `${Math.ceil(value / 1_000_000)} MB`;
+  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)} GB`;
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)} MB`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)} KB`;
+  return `${value} bytes`;
 };
 
 async function hash(buffer: ArrayBuffer) {
   const digest = await crypto.subtle.digest("SHA-256", buffer);
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function saveMetadata(pkg: OfflinePackage) {
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open("nexus-offline", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("packages", { keyPath: "id" });
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const transaction = request.result.transaction("packages", "readwrite");
+      transaction.objectStore("packages").put({ id: pkg.id, version: pkg.version, sha256: pkg.sha256, installedAt: Date.now() });
+      transaction.oncomplete = () => { request.result.close(); resolve(); };
+      transaction.onerror = () => { request.result.close(); reject(transaction.error); };
+    };
+  });
+}
+
+async function removeMetadata(pkg: OfflinePackage) {
+  await new Promise<void>((resolve) => {
+    const request = indexedDB.open("nexus-offline", 1);
+    request.onerror = () => resolve();
+    request.onsuccess = () => {
+      const transaction = request.result.transaction("packages", "readwrite");
+      transaction.objectStore("packages").delete(pkg.id);
+      transaction.oncomplete = () => { request.result.close(); resolve(); };
+      transaction.onerror = () => { request.result.close(); resolve(); };
+    };
+  });
+  if (navigator.storage?.getDirectory) {
+    try {
+      const root = await navigator.storage.getDirectory();
+      await Promise.all(fileList(pkg).map((file) => file && root.removeEntry(`nexus-${file.sha256}.json`).catch(() => {})));
+    } catch {
+      // Cache Storage remains the supported fallback on browsers without OPFS.
+    }
+  }
+}
+
+async function saveToOpfs(file: OfflinePackage["files"][keyof OfflinePackage["files"]], blob: Blob) {
+  if (!file || !navigator.storage?.getDirectory) return;
+  const root = await navigator.storage.getDirectory();
+  const handle = await root.getFileHandle(`nexus-${file.sha256}.json`, { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(blob);
+  await writable.close();
 }
 
 export default function OfflineCatalogPanel() {
@@ -56,17 +104,41 @@ export default function OfflineCatalogPanel() {
       const cache = await caches.open(CACHE_NAME);
       for (let index = 0; index < files.length; index++) {
         const file = files[index];
-        setMessage(`Baixando ${pkg.name}: arquivo ${index + 1} de ${files.length}…`);
+        const url = absoluteUrl(file.url);
+        setMessage(`Baixando ${pkg.name}: 0% · arquivo ${index + 1} de ${files.length}`);
         const response = await fetch(file.url, { cache: "no-store" });
         if (!response.ok) throw new Error(`O CDN respondeu ${response.status} ao baixar um arquivo OSM.`);
-        const bytes = await response.arrayBuffer();
+        let bytes: ArrayBuffer;
+        if (response.body) {
+          const reader = response.body.getReader();
+          const chunks: Uint8Array[] = [];
+          let received = 0;
+          while (true) {
+            const part = await reader.read();
+            if (part.done) break;
+            if (!part.value) continue;
+            chunks.push(part.value);
+            received += part.value.byteLength;
+            const percent = file.sizeBytes ? Math.min(100, Math.round((received / file.sizeBytes) * 100)) : 0;
+            setMessage(`Baixando ${pkg.name}: ${percent}% · arquivo ${index + 1} de ${files.length}`);
+          }
+          const joined = new Uint8Array(received);
+          let offset = 0;
+          for (const chunk of chunks) { joined.set(chunk, offset); offset += chunk.byteLength; }
+          bytes = joined.buffer;
+        } else {
+          bytes = await response.arrayBuffer();
+        }
         if (bytes.byteLength !== file.sizeBytes) throw new Error("O tamanho do pacote não confere com o catálogo.");
         if ((await hash(bytes)).toLowerCase() !== file.sha256.toLowerCase()) throw new Error("O checksum SHA-256 não confere. Pacote descartado.");
         const headers = new Headers(response.headers);
         headers.set("X-Nexus-Package-SHA256", file.sha256);
-        await cache.put(file.url, new Response(bytes, { status: 200, headers }));
-        written.push(file.url);
+        const blob = new Blob([bytes], { type: headers.get("Content-Type") ?? "application/json" });
+        await saveToOpfs(file, blob);
+        await cache.put(url, new Response(bytes, { status: 200, headers }));
+        written.push(url);
       }
+      await saveMetadata(pkg);
       markOfflinePackageInstalled(pkg);
       setInstalled((items) => [...new Set([...items, pkg.id])]);
       setMessage(`${pkg.name} salvo neste aparelho. Busca OSM offline pronta; rotas completas ainda precisam de serviço de roteamento.`);
@@ -82,7 +154,8 @@ export default function OfflineCatalogPanel() {
   const remove = async (pkg: OfflinePackage) => {
     setBusy(pkg.id);
     const cache = await caches.open(CACHE_NAME);
-    await Promise.all(fileList(pkg).map((file) => cache.delete(file.url)));
+    await Promise.all(fileList(pkg).map((file) => cache.delete(absoluteUrl(file.url))));
+    await removeMetadata(pkg);
     unmarkOfflinePackageInstalled(pkg);
     setInstalled((items) => items.filter((id) => id !== pkg.id));
     setBusy(null);

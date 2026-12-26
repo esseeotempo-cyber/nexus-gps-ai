@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "packageId": "br-sc",
+  "attribution": "© OpenStreetMap contributors, ODbL 1.0",
+  "entries": [
+    {
+      "id": "br-sc-city-criciuma",
+      "name": "Criciúma",
+      "detail": "Município, Santa Catarina, Brasil",
+      "lat": -28.6789941,
+      "lng": -49.3695627,
+      "category": "city",
+      "aliases": [
+        "Criciuma"
+      ]
+    },
+    {
+      "id": "br-sc-city-florianopolis",
+      "name": "Florianópolis",
+      "detail": "Município, Santa Catarina, Brasil",
+      "lat": -27.5973002,
+      "lng": -48.5496098,
+      "category": "city",
+      "aliases": [
+        "Florianopolis"
+      ]
+    },
+    {
+      "id": "br-sc-city-joinville",
+      "name": "Joinville",
+      "detail": "Município, Santa Catarina, Brasil",
+      "lat": -26.3044898,
+      "lng": -48.8486726,
+      "category": "city"
+    },
+    {
+      "id": "br-sc-city-blumenau",
+      "name": "Blumenau",
+      "detail": "Município, Santa Catarina, Brasil",
+      "lat": -26.9195567,
+      "lng": -49.0658025,
+      "category": "city"
+    },
+    {
+      "id": "br-sc-city-chapeco",
+      "name": "Chapecó",
+      "detail": "Município, Santa Catarina, Brasil",
+      "lat": -27.0922364,
+      "lng": -52.6166878,
+      "category": "city",
+      "aliases": [
+        "Chapeco"
+      ]
+    },
+    {
+      "id": "br-sc-city-lages",
+      "name": "Lages",
+      "detail": "Município, Santa Catarina, Brasil",
+      "lat": -27.8165664,
+      "lng": -50.325883,
+      "category": "city"
+    },
+    {
+      "id": "br-sc-neighborhood-centro-criciuma",
+      "name": "Centro",
+      "detail": "Bairro, Criciúma, Santa Catarina, Brasil",
+      "lat": -28.6798684,
+      "lng": -49.3737934,
+      "category": "neighbourhood",
+      "aliases": [
+        "Centro Criciúma",
+        "Centro Criciuma"
+      ]
+    },
+    {
+      "id": "br-sc-neighborhood-centro-florianopolis",
+      "name": "Centro",
+      "detail": "Bairro, Florianópolis, Santa Catarina, Brasil",
+      "lat": -27.5973002,
+      "lng": -48.5496098,
+      "category": "neighbourhood",
+      "aliases": [
+        "Centro Florianópolis",
+        "Centro Florianopolis"
+      ]
+    },
+    {
+      "id": "br-sc-neighborhood-trindade",
+      "name": "Trindade",
+      "detail": "Bairro, Florianópolis, Santa Catarina, Brasil",
+      "lat": -27.5893834,
+      "lng": -48.5224004,
+      "category": "neighbourhood"
+    },
+    {
+      "id": "br-sc-neighborhood-lagoa",
+      "name": "Lagoa da Conceição",
+      "detail": "Bairro, Florianópolis, Santa Catarina, Brasil",
+      "lat": -27.6032376,
+      "lng": -48.4653948,
+      "category": "neighbourhood",
+      "aliases": [
+        "Lagoa da Conceicao"
+      ]
+    }
+  ]
+}

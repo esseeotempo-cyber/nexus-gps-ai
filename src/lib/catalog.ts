@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 const packageFileSchema = z.object({
-  url: z.string().url().refine((value) => value.startsWith("https://"), "Pacotes precisam usar HTTPS."),
+  url: z.string().min(1).refine((value) => {
+    if (value.startsWith("/catalog/") && !value.includes("..")) return true;
+    try { return new URL(value).protocol === "https:"; } catch { return false; }
+  }, "Pacotes precisam usar HTTPS ou um arquivo local de /catalog/."),
   sizeBytes: z.number().int().positive(),
   sha256: z.string().regex(/^[a-f\d]{64}$/i),
   format: z.string().min(1),
@@ -25,8 +28,8 @@ const offlinePackageSchema = z.object({
   changelog: z.string(),
 }).superRefine((pkg, ctx) => {
   if (pkg.status === "available") {
-    if (!pkg.sizeBytes || !pkg.sha256 || Object.values(pkg.files).some((file) => !file)) {
-      ctx.addIssue({ code: "custom", message: "Pacote disponível precisa de tamanho, checksum e os três arquivos." });
+    if (!pkg.sizeBytes || !pkg.sha256 || !pkg.files.searchIndex) {
+      ctx.addIssue({ code: "custom", message: "Pacote disponível precisa de tamanho, checksum e índice de busca." });
     }
   }
 });

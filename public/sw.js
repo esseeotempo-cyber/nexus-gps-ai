@@ -38,6 +38,13 @@ self.addEventListener("fetch", (e) => {
     })());
     return;
   }
+  if (url.origin === self.location.origin && url.pathname.startsWith("/catalog/")) {
+    e.respondWith((async () => {
+      const cache = await caches.open(PACKAGE_CACHE);
+      return (await cache.match(req, { ignoreVary: true })) || fetch(req);
+    })());
+    return;
+  }
   if (url.origin !== self.location.origin) {
     e.respondWith((async () => {
       const cached = await (await caches.open(PACKAGE_CACHE)).match(req, { ignoreVary: true });
