@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { NavEngine } from "@/lib/client/engine";
 import { mapStyle } from "@/lib/client/mapStyle";
 import { INCIDENT_LABELS, SEVERITY_LABELS } from "@/lib/format";
-import type { Incident, LngLat, Poi, RouteOption } from "@/lib/types";
+import type { Incident, LngLat, Poi, RouteOption, SpeedCamera } from "@/lib/types";
 
 type Props = {
   view: "2d" | "physical" | "aerial";
@@ -67,6 +67,8 @@ export default function MapCanvas(props: Props) {
   const fallbackRequested = useRef(false);
   const latest = useRef(props);
   const markers = useRef<Marker[]>([]);
+  const speedCameraMarkers = useRef<Marker[]>([]);
+  const [speedCameras, setSpeedCameras] = useState<SpeedCamera[]>([]);
   const vehicle = useRef<Marker | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [offlineBusy, setOfflineBusy] = useState(false);
@@ -297,6 +299,69 @@ export default function MapCanvas(props: Props) {
       features,
     });
   }, [incidents, loaded]);
+
+  // Radares OSM consultados somente para a geometria da rota ativa.
+  useEffect(() => {
+    const active = routes.find((route) => route.id === activeId);
+    if (!active || active.coords.length < 2) {
+      setSpeedCameras([]);
+      return;
+    }
+    const controller = new AbortController();
+    const coords = active.coords.length > 12000
+      ? active.coords.filter((_, index) => index % Math.ceil(active.coords.length / 12000) === 0)
+      : active.coords;
+    void fetch("/api/speed-cameras", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-nexus-app": "1" },
+      body: JSON.stringify({ coords }),
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Não foi possível carregar os radares.");
+        return response.json() as Promise<SpeedCamera[]>;
+      })
+      .then((items) => setSpeedCameras(items))
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name === "AbortError") return;
+        setSpeedCameras([]);
+      });
+    return () => controller.abort();
+  }, [routes, activeId]);
+
+  // Overlay independente de radares: não altera rotas, tiles nem marcadores existentes.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !loaded) return;
+    speedCameraMarkers.current.forEach((marker) => marker.remove());
+    speedCameraMarkers.current = [];
+    for (const camera of speedCameras) {
+      const el = document.createElement("div");
+      el.className = "grid size-7 place-items-center rounded-full border-2 border-white bg-violet-700 text-sm font-black text-white shadow-lg";
+      el.textContent = "R";
+      el.setAttribute("aria-label", camera.maxspeed
+        ? `Radar de velocidade, limite ${camera.maxspeed}`
+        : "Radar de velocidade");
+      const popup = document.createElement("div");
+      popup.className = "text-sm text-night";
+      const title = document.createElement("strong");
+      title.textContent = camera.name;
+      const detail = document.createElement("div");
+      detail.textContent = camera.maxspeed ? `Limite mapeado: ${camera.maxspeed}` : "Limite não informado no OpenStreetMap";
+      const source = document.createElement("div");
+      source.textContent = "Fonte: OpenStreetMap";
+      popup.append(title, detail, source);
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([camera.lng, camera.lat])
+        .setPopup(new maplibregl.Popup({ offset: 16, closeButton: false }).setDOMContent(popup))
+        .addTo(m);
+      speedCameraMarkers.current.push(marker);
+    }
+    return () => {
+      speedCameraMarkers.current.forEach((marker) => marker.remove());
+      speedCameraMarkers.current = [];
+    };
+  }, [speedCameras, loaded]);
 
   // Marcadores.
   useEffect(() => {
