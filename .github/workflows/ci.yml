@@ -30,22 +30,13 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Gerar lockfile ausente e registrar no repositório
-        shell: bash
+      - name: Instalar dependências
         run: |
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-            if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" = "main" ]; then
-              git config user.name "github-actions[bot]"
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git add package-lock.json
-              git commit -m "chore: add npm lockfile for Node 22"
-              git push origin "HEAD:$GITHUB_REF_NAME"
-            fi
+          if [ -f package-lock.json ]; then
+            npm ci --include=dev --no-audit --no-fund
+          else
+            npm install --include=dev --no-audit --no-fund
           fi
-
-      - name: Instalar dependências pelo lockfile
-        run: npm ci --include=dev --no-audit --no-fund
 
       - name: Verificar TypeScript
         run: npm run typecheck
