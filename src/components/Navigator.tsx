@@ -544,7 +544,7 @@ export default function Navigator({
         : `GPS fundido ±${nav.accuracy} m`;
   const mapIncidents = route ? route.incidents : (active?.incidents ?? (nearby.length ? nearby : NO_INCIDENTS));
   const driver = navigating && settings.view === "driver";
-  const modes = (navigating ? ["2d", "aerial", "driver"] : ["2d", "aerial"]) as ViewMode[];
+  const modes = (navigating ? ["2d", "physical", "aerial", "driver"] : ["2d", "physical", "aerial"]) as ViewMode[];
   const shownView: ViewMode = !navigating && settings.view === "driver" ? "aerial" : settings.view;
 
   return (
@@ -566,7 +566,7 @@ export default function Navigator({
         )}
         <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <MapCanvas
-            view={shownView === "2d" ? "2d" : "aerial"}
+            view={shownView === "2d" || shownView === "physical" ? shownView : "aerial"}
             hidden={driver}
             origin={originPoint}
             destination={destPoint}
@@ -612,8 +612,8 @@ export default function Navigator({
                     <ViewSwitch modes={modes} value={settings.view} onChange={(view) => update({ view })} />
                   </div>
                   <div className={`gap-2 ${driver ? "grid grid-cols-2" : street ? "grid grid-cols-2" : "flex flex-col tight:grid tight:grid-cols-2"}`}>
-                    <button type="button" className={`hud-btn ${street ? "xl:hidden" : "sm:hidden"}`} aria-label={`Trocar visão. Atual: ${VIEW_MODES[settings.view]}`} onClick={() => update({ view: modes[(modes.indexOf(settings.view) + 1) % 3] })}>
-                      <span className="text-sm font-extrabold">{settings.view === "2d" ? "2D" : settings.view === "aerial" ? "3D" : "Carro"}</span>
+                    <button type="button" className={`hud-btn ${street ? "xl:hidden" : "sm:hidden"}`} aria-label={`Trocar visão. Atual: ${VIEW_MODES[settings.view]}`} onClick={() => update({ view: modes[(modes.indexOf(settings.view) + 1) % modes.length] })}>
+                      <span className="text-sm font-extrabold">{settings.view === "2d" ? "2D" : settings.view === "physical" ? "Físico" : settings.view === "aerial" ? "3D" : "Carro"}</span>
                     </button>
                     <button type="button" className="hud-btn" aria-label={settings.voice ? "Desligar voz" : "Ligar voz"} onClick={() => update({ voice: !settings.voice })}>
                       {settings.voice ? <Volume2 className="size-5" aria-hidden /> : <VolumeX className="size-5 text-amber" aria-hidden />}
