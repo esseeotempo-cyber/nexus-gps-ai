@@ -82,7 +82,7 @@ export default function RoutePlanner({
   const waze = destination ? `https://waze.com/ul?ll=${destination.lat},${destination.lng}&navigate=yes` : "";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex flex-col">
       <div className="space-y-2 p-4 pb-3">
         <PlaceSearch
           label="Origem"
@@ -125,7 +125,7 @@ export default function RoutePlanner({
         />
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
+      <div className="px-4 pb-8">
         {!destination && (
           <div className="space-y-6 pt-1">
             {saved.length > 0 && (
@@ -256,7 +256,7 @@ export default function RoutePlanner({
                     );
                   })}
                 </ul>
-                <div className="flex gap-2">
+                <div className="sticky bottom-0 z-20 flex gap-2 border-t border-edge bg-panel/95 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
                   <button type="button" onClick={() => onStart("gps")} className="btn-primary min-h-13 flex-1 text-lg">
                     Iniciar
                   </button>

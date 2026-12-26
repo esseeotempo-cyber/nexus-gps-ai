@@ -20,6 +20,7 @@ import Dialog from "./Dialog";
 import { ManeuverCard, RoadNotice, RouteRadar, SimulationBar, Speed, TripBar } from "./NavHud";
 import RoutePlanner, { type SavedPlace } from "./RoutePlanner";
 import StreetPanel, { type StreetTarget } from "./StreetPanel";
+import WeatherAdvice from "./WeatherAdvice";
 
 const MapCanvas = dynamic(() => import("./MapCanvas"), { ssr: false });
 const DriverView = dynamic(() => import("./DriverView"), { ssr: false });
@@ -552,12 +553,12 @@ export default function Navigator({
       {!navigating && <AppNav signedIn={Boolean(user)} />}
 
       {!navigating && (
-        <aside aria-label="Planejar rota" className="z-20 flex max-h-[60dvh] shrink-0 flex-col bg-panel max-lg:rounded-t-2xl wide:max-h-none wide:w-96 wide:rounded-none wide:border-r wide:border-edge short:w-80">
+        <aside aria-label="Planejar rota" className="z-20 flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain touch-pan-y [webkit-overflow-scrolling:touch] bg-panel max-lg:rounded-t-2xl wide:flex-none wide:max-h-none wide:w-96 wide:rounded-none wide:border-r wide:border-edge short:w-80">
           {planner()}
         </aside>
       )}
 
-      <div className={`relative flex min-h-0 min-w-0 flex-1 ${street ? "flex-col short:flex-row lg:flex-row" : ""}`}>
+      <div className={`relative flex min-h-0 min-w-0 flex-1 ${!navigating ? "max-lg:h-[32dvh] max-lg:flex-none" : "max-lg:h-full max-lg:flex-1"} ${street ? "flex-col short:flex-row lg:flex-row" : ""}`}>
         {street && (
           <div className="h-[40%] shrink-0 short:h-full short:w-[42%] lg:h-full lg:w-[44%]">
             <StreetPanel getTarget={streetTarget} moving={navigating} onClose={() => setStreet(false)} />
@@ -653,9 +654,9 @@ export default function Navigator({
                     )}
                     <Speed nav={nav} />
                   </div>
-                  {driver && !street && (
-                    <div className="hidden sm:block short:hidden">
-                      {routePath && <RouteRadar path={routePath} at={nav.at} heading={routePath.headingAt(nav.at, 8)} />}
+                  {!street && routePath && (
+                    <div className="shrink-0">
+                      <RouteRadar path={routePath} at={nav.at} heading={routePath.headingAt(nav.at, 8)} />
                     </div>
                   )}
                 </div>
@@ -724,6 +725,8 @@ export default function Navigator({
 
   function planner() {
     return (
+      <>
+      <div className="shrink-0"><WeatherAdvice lat={origin.lat} lng={origin.lng} /></div>
       <RoutePlanner
         origin={origin}
         originIsGps={origin.id === "gps"}
@@ -763,6 +766,7 @@ export default function Navigator({
         onPois={loadPois}
         onAddPoi={pickPoi}
       />
+      </>
     );
   }
 }

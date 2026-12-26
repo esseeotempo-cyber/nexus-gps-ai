@@ -56,7 +56,7 @@ npm run start
 
 ## Deploy no Railway
 
-O `railway.toml` padroniza o builder Railpack, os comandos de build e start, a política de reinício e a verificação de saúde. O servidor Next escuta em `0.0.0.0` e usa a porta fornecida pelo Railway (`PORT`). Configure o healthcheck HTTP como **`/health`**; ele devolve `200` e `{ "status": "ok" }` sem consultar o PostgreSQL. O endpoint `/api/health` é um diagnóstico de dependências e não deve ser usado como liveness.
+O `railway.json` padroniza o builder Railpack, os comandos de build e start, a política de reinício e a verificação de saúde. O servidor Next escuta em `0.0.0.0` e usa a porta fornecida pelo Railway (`PORT`). Configure o healthcheck HTTP como **`/health`**; ele devolve `200` e `{ "status": "ok" }` sem consultar o PostgreSQL. O endpoint `/api/health` é um diagnóstico de dependências e não deve ser usado como liveness.
 
 O lockfile versionado deve ser instalado com `npm ci`. Se a configuração do serviço Railway estiver definida no painel, use `npm ci --no-audit --no-fund && npm run build`, `npm run start` e `/health` para manter os mesmos comandos do `railway.toml`.
 

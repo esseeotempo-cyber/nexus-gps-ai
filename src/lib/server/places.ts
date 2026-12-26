@@ -374,18 +374,63 @@ const WMO: [number[], string][] = [
   [[95, 96, 99], "tempestade"],
 ];
 
-export type Weather = { temperature: number; label: string; wet: boolean; wind: number };
+export type WeatherHour = { time: string; temperature: number; precipitation: number; code: number; wind: number };
+export type Weather = {
+  temperature: number;
+  label: string;
+  wet: boolean;
+  wind: number;
+  precipitation: number;
+  risk: "baixo" | "moderado" | "alto";
+  advice: string;
+  hours: WeatherHour[];
+};
+
+function drivingAdvice(code: number, precipitation: number, wind: number): { risk: Weather["risk"]; advice: string } {
+  if ([95, 96, 99].includes(code))
+    return { risk: "alto", advice: "Tempestade prevista. Se possível, adie a saída e procure um local seguro. Não pare sob árvores e evite áreas alagáveis." };
+  if ([45, 48].includes(code))
+    return { risk: "alto", advice: "Neblina: reduza a velocidade, use farol baixo, aumente a distância e não faça ultrapassagens." };
+  if (wind >= 50)
+    return { risk: "alto", advice: "Vento muito forte: reduza a velocidade e redobre a atenção em pontes, viadutos e trechos abertos." };
+  if (precipitation >= 60 || [65, 67, 82, 86].includes(code))
+    return { risk: "alto", advice: "Chuva forte provável: reduza a velocidade, aumente bastante a distância e evite frenagens bruscas. Nunca atravesse alagamentos." };
+  if (precipitation >= 25 || code >= 51 || wind >= 35)
+    return { risk: "moderado", advice: "Condições podem ficar escorregadias. Reduza a velocidade, mantenha distância maior e acenda os faróis." };
+  return { risk: "baixo", advice: "Condições favoráveis no momento. Mantenha atenção às mudanças do tempo e respeite os limites da via." };
+}
 
 export async function weatherAt(p: LngLat): Promise<Weather> {
-  const data = await fetchJson<{ current: { temperature_2m: number; weather_code: number; wind_speed_10m: number } }>(
-    `https://api.open-meteo.com/v1/forecast?latitude=${p[1].toFixed(2)}&longitude=${p[0].toFixed(2)}&current=temperature_2m,weather_code,wind_speed_10m`,
-    { ttl: 900, timeout: 6000 },
+  const data = await fetchJson<{
+    current: { time: string; temperature_2m: number; weather_code: number; wind_speed_10m: number };
+    hourly: { time: string[]; temperature_2m: number[]; precipitation_probability: number[]; weather_code: number[]; wind_speed_10m: number[] };
+  }>(
+    `https://api.open-meteo.com/v1/forecast?latitude=${p[1].toFixed(3)}&longitude=${p[0].toFixed(3)}&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&forecast_days=1&timezone=auto`,
+    { ttl: 900, timeout: 8000 },
   );
   const code = data.current.weather_code;
+  const currentHour = data.hourly.time.findIndex((time) => time.slice(0, 13) === data.current.time.slice(0, 13));
+  const precipitation = Math.round(data.hourly.precipitation_probability[Math.max(0, currentHour)] ?? 0);
+  const wind = Math.round(data.current.wind_speed_10m);
+  const guidance = drivingAdvice(code, precipitation, wind);
+  const hours = data.hourly.time
+    .map((time, i) => ({ time, i }))
+    .filter((item) => item.time >= data.current.time.slice(0, 13))
+    .slice(0, 8)
+    .map(({ time, i }) => ({
+      time: time.slice(11, 16),
+      temperature: Math.round(data.hourly.temperature_2m[i]),
+      precipitation: Math.round(data.hourly.precipitation_probability[i] ?? 0),
+      code: data.hourly.weather_code[i],
+      wind: Math.round(data.hourly.wind_speed_10m[i]),
+    }));
   return {
     temperature: Math.round(data.current.temperature_2m),
     label: WMO.find(([codes]) => codes.includes(code))?.[1] ?? "condição não informada",
     wet: code >= 51,
-    wind: Math.round(data.current.wind_speed_10m),
+    wind,
+    precipitation,
+    ...guidance,
+    hours,
   };
 }
