@@ -39,6 +39,7 @@ export default function RoutePlanner({
   onRemoveStop,
   onMoveStop,
   onSettings,
+  voiceOptions,
   onPick,
   onStart,
   onRetry,
@@ -67,6 +68,7 @@ export default function RoutePlanner({
   onRemoveStop: (id: string) => void;
   onMoveStop: (id: string, direction: -1 | 1) => void;
   onSettings: (s: Partial<Settings>) => void;
+  voiceOptions: { name: string; lang: string }[];
   onPick: (id: string) => void;
   onStart: (mode: "gps" | "simulation") => void;
   onRetry: () => void;
@@ -192,6 +194,13 @@ export default function RoutePlanner({
               <Toggle on={settings.avoidHighways} onClick={() => onSettings({ avoidHighways: !settings.avoidHighways })}>
                 Sem rodovias
               </Toggle>
+              <label className="flex min-h-10 items-center gap-2 rounded-full border border-edge bg-raised px-3 text-xs font-semibold text-ink">
+                Voz TTS
+                <select aria-label="Selecionar voz dos alertas" value={settings.voiceName} onChange={(e) => onSettings({ voiceName: e.target.value })} className="max-w-40 bg-transparent text-xs">
+                  <option value="">Automática</option>
+                  {voiceOptions.map((voice) => <option key={voice.name} value={voice.name}>{voice.name} ({voice.lang})</option>)}
+                </select>
+              </label>
             </div>
 
             {loading && (
