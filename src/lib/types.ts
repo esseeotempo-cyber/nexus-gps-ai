@@ -76,6 +76,8 @@ export type Incident = {
   source: "Comunidade NEXUS" | "TomTom" | "Waze for Cities";
   reportedAt: string | null;
   delayS: number;
+  /** Geometria do trecho congestionado, quando fornecida pelo feed ao vivo. */
+  path?: LngLat[];
   /** Posição ao longo da rota, quando a consulta foi feita para uma rota. */
   at?: number;
 };
