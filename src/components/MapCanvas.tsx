@@ -46,7 +46,7 @@ const PIN = "grid size-8 place-items-center rounded-full border-2 border-white t
 function vehicleElement(): HTMLDivElement {
   const el = document.createElement("div");
   el.innerHTML =
-    '<svg width="58" height="58" viewBox="0 0 58 58" aria-hidden="true"><circle cx="29" cy="29" r="27" fill="#2fdcf2" opacity=".28"/><path d="M29 8 45 46 29 38 13 46Z" fill="#fff" stroke="#1b2145" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+    '<svg width="58" height="58" viewBox="0 0 58 58" aria-hidden="true"><circle cx="29" cy="29" r="27" fill="#1769aa" opacity=".16"/><path d="M29 8 45 46 29 38 13 46Z" fill="#1769aa" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/></svg>';
   return el;
 }
 
@@ -71,9 +71,9 @@ export default function MapCanvas(props: Props) {
       style: mapStyle,
       center: p.origin,
       zoom: 15.2,
-      pitch: p.view === "aerial" ? 52 : 0,
+      pitch: p.view === "aerial" ? 58 : 0,
       bearing: p.view === "aerial" ? -24 : 0,
-      maxPitch: 75,
+      maxPitch: 68,
       canvasContextAttributes: { antialias: true },
       attributionControl: { compact: true },
       dragRotate: true,
@@ -99,11 +99,11 @@ export default function MapCanvas(props: Props) {
           },
           "buildings",
         );
-      add("alts-case", "alts", "#262c52", 9);
-      add("alts-line", "alts", "#aab4ee", 5.5);
-      add("done-line", "done", "#5b6498", 7);
-      add("main-case", "main", "#0d3f63", 11);
-      add("main-line", "main", "#2fdcf2", 7);
+      add("alts-case", "alts", "#ffffff", 10);
+      add("alts-line", "alts", "#8a99a8", 4);
+      add("done-line", "done", "#aab6c0", 6);
+      add("main-case", "main", "#ffffff", 12);
+      add("main-line", "main", "#1769aa", 7);
       m.on("click", "alts-line", (e) => {
         const id = e.features?.[0]?.properties?.id as string | undefined;
         if (id) latest.current.onPickRoute(id);
@@ -150,12 +150,12 @@ export default function MapCanvas(props: Props) {
       const { lng, lat, heading, speed, at } = e.pose;
       vehicle.current?.setLngLat([lng, lat]).setRotation(heading);
       if (follow) {
-        const zoom = (view === "aerial" ? 17.4 : 17) - Math.min(1.7, speed / 18);
+        const zoom = (view === "aerial" ? 18 : 17.2) - Math.min(1.25, speed / 24);
         const h = m.getContainer().clientHeight;
         m.jumpTo({
           center: [lng, lat],
           bearing: heading,
-          pitch: view === "aerial" ? 52 : 0,
+          pitch: view === "aerial" ? 58 : 0,
           // Longe do alvo (acabou de iniciar), vai direto; depois ajusta com suavidade.
           zoom: Math.abs(zoom - m.getZoom()) > 2 ? zoom : m.getZoom() + (zoom - m.getZoom()) * (1 - Math.exp(-dt * 2)),
           padding: { top: h * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
@@ -189,7 +189,7 @@ export default function MapCanvas(props: Props) {
       m.setLayoutProperty("hills", "visibility", aerial || physical ? "visible" : "none");
       // O modo físico destaca o relevo em 2D; o modo aéreo mantém a perspectiva 3D.
       m.setTerrain((aerial || physical) && !navigating ? { source: "dem", exaggeration: physical ? 1.35 : 1.15 } : null);
-      if (!navigating) m.easeTo({ pitch: aerial ? 52 : 0, bearing: aerial ? m.getBearing() || -24 : 0, duration: 600 });
+      if (!navigating) m.easeTo({ pitch: aerial ? 58 : 0, bearing: aerial ? m.getBearing() || -24 : 0, duration: 600 });
   }, [view, loaded, navigating]);
 
   // Rotas.
@@ -208,7 +208,7 @@ export default function MapCanvas(props: Props) {
         const { clientWidth: w, clientHeight: h } = m.getContainer();
         m.fitBounds(b, {
           padding: w > 640 && h > 420 ? 80 : { top: Math.min(70, h * 0.2), bottom: 34, left: 34, right: 70 },
-          pitch: latest.current.view === "aerial" ? 40 : 0,
+          pitch: latest.current.view === "aerial" ? 48 : 0,
           bearing: 0,
           duration: 900,
           maxZoom: 16,
