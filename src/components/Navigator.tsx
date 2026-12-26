@@ -30,6 +30,17 @@ const STORE = "nexus-settings";
 const NO_ROUTES: RouteOption[] = [];
 const NO_INCIDENTS: Incident[] = [];
 
+function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+  const earthRadiusM = 6_371_000;
+  const deltaLat = toRadians(lat2 - lat1);
+  const deltaLng = toRadians(lng2 - lng1);
+  const a =
+    Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(deltaLng / 2) ** 2;
+  return 2 * earthRadiusM * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 export type InitialTrip = {
   origin: PlaceHit | null;
   destination: PlaceHit | null;
@@ -70,8 +81,10 @@ export default function Navigator({
   const [routeKey, setRouteKey] = useState(0);
   const [nav, setNav] = useState<NavState | null>(null);
   const [speedCameras, setSpeedCameras] = useState<SpeedCamera[]>([]);
+  const [freeGps, setFreeGps] = useState<{ lat: number; lng: number; speedMps: number } | null>(null);
   const [voiceOptions, setVoiceOptions] = useState<{ name: string; lang: string }[]>([]);
   const radarAlerts = useRef(new Set<string>());
+  const lastFreeRadarFetch = useRef(0);
   const [follow, setFollow] = useState(true);
   const [camera, setCamera] = useState<CameraMode>("chase");
   const [copilot, setCopilot] = useState(false);
