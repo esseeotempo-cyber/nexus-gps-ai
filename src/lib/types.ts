@@ -145,7 +145,7 @@ export type StreetPhoto = {
 export type CopilotAction =
   | { type: "routes"; destination: PlaceHit; result: RoutesResponse; avoidTolls: boolean; avoidHighways: boolean }
   | { type: "pois"; items: Poi[] }
-  | { type: "view"; view: "2d" | "aerial" | "driver" }
+  | { type: "view"; view: "2d" | "physical" | "aerial" | "driver" }
   | { type: "voice"; on: boolean }
   | { type: "stop" };
 
