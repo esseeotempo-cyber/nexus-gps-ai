@@ -191,7 +191,7 @@ export default function OfflineCatalogPanel() {
                     {ready ? (
                       <button type="button" className="btn-quiet min-h-10" disabled={busy !== null} onClick={() => void remove(pkg)}>Remover</button>
                     ) : pkg.status === "available" ? (
-                      <button type="button" className="btn-primary min-h-10" disabled={busy !== null} onClick={() => void install(pkg)}>{busy === pkg.id ? "Baixando…" : pkg.id === "br-sc" ? "Baixar índice de busca" : "Baixar pacote"}</button>
+                      <button type="button" className="btn-primary min-h-10" disabled={busy !== null} onClick={() => void install(pkg)}>{busy === pkg.id ? "Baixando…" : pkg.files.mapTiles ? "Baixar mapa offline" : pkg.files.searchIndex ? "Baixar índice de busca" : "Baixar pacote"}</button>
                     ) : <span className="rounded-full bg-raised px-3 py-1 text-xs font-semibold text-muted">Aguardando publicação no CDN</span>}
                   </div>
                 </li>
