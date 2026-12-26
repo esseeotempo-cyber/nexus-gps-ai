@@ -330,6 +330,7 @@ export default function Navigator({
           onGpsError: (m) => setToast(m),
         },
         1,
+        { factor: settings.speedCalibrationFactor, offsetKmh: settings.speedCalibrationOffsetKmh },
       );
       if (previous) e.inherit(previous);
       engine.current = e;
@@ -338,7 +339,7 @@ export default function Navigator({
       setFollow(true);
       e.start();
     },
-    [],
+    [settings.speedCalibrationFactor, settings.speedCalibrationOffsetKmh],
   );
 
   /** Pontos que ainda faltam a partir da posição atual. */
