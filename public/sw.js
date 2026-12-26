@@ -5,6 +5,7 @@ const PACKAGE_CACHE = "nexus-osm-packages-v1";
 const MAP_CACHE = "nexus-map-tiles-v1";
 const PRECACHE = ["/offline", "/catalog/manifest.json", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 const MAP_HOSTS = new Set([
+  "tile.openstreetmap.org",
   "tiles.openfreemap.org",
   "s3.amazonaws.com",
 ]);
