@@ -22,7 +22,7 @@ export const settingsSchema = z.object({
   /** Fator multiplicador de calibração da velocidade GPS; 1 mantém a leitura original. */
   speedCalibrationFactor: z.number().min(0.8).max(1.2).default(1),
   /** Correção aditiva da velocidade GPS em km/h; não aplicada por padrão. */
-  speedCalibrationOffsetKmh: z.number().min(-20).max(20).default(0),
+  speedCalibrationOffsetKmh: z.number().min(10).max(13).default(11.5),
   /** Multiplicador da antecedência das instruções. */
   lead: z.number().min(0.7).max(1.6).default(1),
   /** Ajusta a antecedência automaticamente pelas viagens gravadas. */
