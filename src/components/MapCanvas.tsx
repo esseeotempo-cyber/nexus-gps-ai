@@ -45,8 +45,9 @@ const PIN = "grid size-8 place-items-center rounded-full border-2 border-white t
 
 function vehicleElement(): HTMLDivElement {
   const el = document.createElement("div");
+  el.className = "grid size-[76px] place-items-center pointer-events-none";
   el.innerHTML =
-    '<svg width="58" height="58" viewBox="0 0 58 58" aria-hidden="true"><circle cx="29" cy="29" r="27" fill="#1769aa" opacity=".16"/><path d="M29 8 45 46 29 38 13 46Z" fill="#1769aa" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/></svg>';
+    '<img src="/vehicle-marker.svg" alt="" aria-hidden="true" width="76" height="76" draggable="false" style="display:block;width:76px;height:76px;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))" />';
   return el;
 }
 
