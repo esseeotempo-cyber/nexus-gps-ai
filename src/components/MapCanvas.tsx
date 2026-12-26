@@ -47,8 +47,22 @@ const PIN = "grid size-8 place-items-center rounded-full border-2 border-white t
 function vehicleElement(): HTMLDivElement {
   const el = document.createElement("div");
   el.className = "grid size-[76px] place-items-center pointer-events-none";
-  el.innerHTML =
-    '<img src="/vehicle-marker.svg" alt="" aria-hidden="true" width="76" height="76" draggable="false" style="display:block;width:76px;height:76px;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))" />';
+  el.setAttribute("role", "img");
+  el.setAttribute("aria-label", "Posição e direção do veículo");
+  // SVG inline: não depende de /vehicle-marker.svg nem de um arquivo raster embutido.
+  // A frente do carro aponta para o norte (topo); MapLibre aplica o heading do GPS.
+  el.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="76" height="76" viewBox="0 0 128 128" aria-hidden="true" style="display:block;width:76px;height:76px;overflow:visible;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))">
+    <circle cx="64" cy="64" r="57" fill="#102a43" fill-opacity=".22" stroke="#ffffff" stroke-opacity=".85" stroke-width="3"/>
+    <path d="M64 5 48 29h32L64 5Z" fill="#22d3ee" stroke="#083344" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M43 31 35 45 29 91q0 8 8 11l8 4h38l8-4q8-3 8-11l-6-46-8-14Z" fill="#e5edf5" stroke="#102a43" stroke-width="5" stroke-linejoin="round"/>
+    <path d="m45 38-7 15-4 35q0 6 6 8l5 2h38l5-2q6-2 6-8l-4-35-7-15Z" fill="#263d50"/>
+    <path d="m47 43 5-8h24l5 8 5 13H42Z" fill="#7dd3fc" stroke="#dff7ff" stroke-width="2"/>
+    <path d="m42 61 44 0 5 25q0 5-5 7H42q-5-2-5-7Z" fill="#8ca6b8" stroke="#dbeafe" stroke-width="2"/>
+    <path d="M43 100h42l-5 8H48Z" fill="#0f172a"/>
+    <path d="M35 53h8v13h-9Zm59 0h-8v13h9Z" fill="#fef3c7" stroke="#92400e" stroke-width="1.5"/>
+    <path d="M39 89h9v8h-9Zm50 0h-9v8h9Z" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.5"/>
+    <path d="M64 17v10" stroke="#083344" stroke-width="3" stroke-linecap="round"/>
+  </svg>`;
   return el;
 }
 
