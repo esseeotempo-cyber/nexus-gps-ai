@@ -56,13 +56,12 @@ export const mapStyle: StyleSpecification = {
   sources: {
     osm: {
       type: "vector",
-      url: "https://tiles.openfreemap.org/planet/latest",
+      url: "https://tiles.openfreemap.org/planet",
       minzoom: 0,
       maxzoom: 14,
-      attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
+      attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
     },
-    // Camada raster online mantida desativada enquanto o vetor principal funciona.
-    // É ativada automaticamente se o OpenFreeMap falhar ao carregar os tiles.
+    // Base raster pública do OpenStreetMap: permanece visível mesmo se os tiles vetoriais falharem.
     "online-fallback": {
       type: "raster",
       tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
@@ -95,7 +94,7 @@ export const mapStyle: StyleSpecification = {
       id: "online-fallback",
       type: "raster",
       source: "online-fallback",
-      layout: { visibility: "none" },
+      layout: { visibility: "visible" },
       paint: { "raster-opacity": 1, "raster-fade-duration": 0 },
     },
     {
