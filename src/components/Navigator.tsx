@@ -69,6 +69,9 @@ export default function Navigator({
   const [route, setRoute] = useState<RouteOption | null>(null);
   const [routeKey, setRouteKey] = useState(0);
   const [nav, setNav] = useState<NavState | null>(null);
+  const [speedCameras, setSpeedCameras] = useState<SpeedCamera[]>([]);
+  const [voiceOptions, setVoiceOptions] = useState<{ name: string; lang: string }[]>([]);
+  const radarAlerts = useRef(new Set<string>());
   const [follow, setFollow] = useState(true);
   const [camera, setCamera] = useState<CameraMode>("chase");
   const [copilot, setCopilot] = useState(false);
@@ -98,6 +101,9 @@ export default function Navigator({
 
   useEffect(() => {
     voice.current = new Voice();
+    const loadVoices = () => setVoiceOptions(voice.current?.listVoices().map((v) => ({ name: v.name, lang: v.lang })) ?? []);
+    loadVoices();
+    if (typeof window !== "undefined" && "speechSynthesis" in window) speechSynthesis.addEventListener("voiceschanged", loadVoices);
     if (user) return;
     // Visitantes guardam as preferências no próprio aparelho.
     try {
@@ -113,6 +119,31 @@ export default function Navigator({
     if (voice.current) voice.current.enabled = settings.voice;
     if (!settings.voice) voice.current?.stop();
   }, [settings.voice]);
+  useEffect(() => { voice.current?.select(settings.voiceName); }, [settings.voiceName]);
+  useEffect(() => { radarAlerts.current.clear(); }, [routeKey]);
+
+  // Alertas de radar independentes do motor: distância pela progressão GPS na rota.
+  useEffect(() => {
+    if (!navigating || !nav || nav.mode !== "gps" || nav.status !== "active" || nav.gpsStale) return;
+    for (const radar of speedCameras) {
+      const distance = radar.at - nav.at;
+      if (distance < 0 || distance > 1000) continue;
+      for (const threshold of [1000, 500, 200]) {
+        const key = `${radar.id}:${threshold}`;
+        if (distance <= threshold && !radarAlerts.current.has(key)) {
+          radarAlerts.current.add(key);
+          voice.current?.say(threshold === 1000 ? `Radar a um quilômetro.` : threshold === 500 ? `Radar a quinhentos metros.` : `Radar a duzentos metros.`, "info");
+          break;
+        }
+      }
+      const limit = radar.maxspeed ? Number.parseInt(radar.maxspeed, 10) : NaN;
+      const overspeedKey = `${radar.id}:overspeed`;
+      if (Number.isFinite(limit) && limit > 0 && distance <= 300 && nav.speedKmh > limit + 3 && !radarAlerts.current.has(overspeedKey)) {
+        radarAlerts.current.add(overspeedKey);
+        voice.current?.say(`Atenção. Você está acima do limite de ${limit} quilômetros por hora. Reduza a velocidade.`, "guide");
+      }
+    }
+  }, [navigating, nav, speedCameras]);
   useEffect(() => engine.current?.setLead(lead), [lead, routeKey]);
 
   const update = useCallback(
