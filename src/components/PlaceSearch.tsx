@@ -3,6 +3,7 @@
 import { MapPin, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api, errorText } from "@/lib/client/api";
+import { searchOfflinePlaces } from "@/lib/client/offlineSearch";
 import type { LngLat, PlaceHit } from "@/lib/types";
 
 /** Campo de busca com sugestões do OpenStreetMap, navegável pelo teclado. */
@@ -54,8 +55,26 @@ export default function PlaceSearch({
         setState("done");
       } catch (err) {
         if (abort.signal.aborted) return;
-        setMessage(errorText(err));
-        setState("error");
+        try {
+          const local = await searchOfflinePlaces(query, nearRef.current);
+          if (abort.signal.aborted) return;
+          if (local === null) {
+            setMessage(`Busca online indisponível (${errorText(err)}). Não há índice OSM offline instalado para esta região.`);
+            setState("error");
+            return;
+          }
+          setHits(local);
+          setCursor(0);
+          if (local.length) setState("done");
+          else {
+            setMessage("Nenhum resultado no índice OSM offline instalado.");
+            setState("error");
+          }
+        } catch (offlineError) {
+          if (abort.signal.aborted) return;
+          setMessage(`Busca online indisponível (${errorText(err)}). O índice offline falhou: ${errorText(offlineError)}`);
+          setState("error");
+        }
       }
     }, 280);
     return () => {

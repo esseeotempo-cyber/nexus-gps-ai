@@ -5,6 +5,13 @@ import { fetchJson } from "./http";
 const PHOTON = process.env.PHOTON_URL || "https://photon.komoot.io";
 const GEOAPIFY_KEY = process.env.GEOAPIFY_API_KEY;
 
+function photonUrl(path: string, params: URLSearchParams) {
+  const base = PHOTON.replace(/\/+$/, "");
+  const url = new URL(`${base}/${path.replace(/^\/+/, "")}`);
+  url.search = params.toString();
+  return url.toString();
+}
+
 type GeoapifyFeature = {
   properties: {
     place_id?: string;
@@ -126,10 +133,15 @@ export async function geocode(q: string, near?: LngLat): Promise<PlaceHit[]> {
   // Photon/OpenStreetMap permanece como provedor principal sem chave e como
   // contingência quando o Geoapify falha ou não encontra resultados.
   if (!hits.length) {
-    const bias = near ? `&lon=${near[0].toFixed(3)}&lat=${near[1].toFixed(3)}&location_bias_scale=0.4` : "";
     try {
+      const params = new URLSearchParams({ q, limit: "10", lang: "default" });
+      if (near && Number.isFinite(near[0]) && Number.isFinite(near[1]) && Math.abs(near[0]) <= 180 && Math.abs(near[1]) <= 90) {
+        params.set("lon", near[0].toFixed(3));
+        params.set("lat", near[1].toFixed(3));
+        params.set("location_bias_scale", "0.4");
+      }
       const data = await fetchJson<{ features: PhotonFeature[] }>(
-        `${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=10${bias}`,
+        photonUrl("api/", params),
         { ttl: 3600, timeout: 8000 },
       );
       hits = (data.features ?? []).map(toHit);
@@ -151,8 +163,9 @@ export async function geocode(q: string, near?: LngLat): Promise<PlaceHit[]> {
 
 export async function reverse(p: LngLat): Promise<PlaceHit | null> {
   try {
+    const params = new URLSearchParams({ lon: p[0].toFixed(6), lat: p[1].toFixed(6), limit: "1" });
     const data = await fetchJson<{ features: PhotonFeature[] }>(
-      `${PHOTON}/reverse?lon=${p[0].toFixed(6)}&lat=${p[1].toFixed(6)}&limit=1`,
+      photonUrl("reverse", params),
       { ttl: 3600, timeout: 8000 },
     );
     if (data.features?.[0]) return toHit(data.features[0]);
@@ -175,8 +188,11 @@ export const POI_TAGS: Record<PoiCategory, string> = {
 };
 
 async function poisNear(p: LngLat, category: PoiCategory, radiusKm: number, limit: number): Promise<Poi[]> {
+  const params = new URLSearchParams({
+    lon: p[0].toFixed(4), lat: p[1].toFixed(4), radius: String(radiusKm), limit: String(limit), osm_tag: POI_TAGS[category],
+  });
   const data = await fetchJson<{ features: PhotonFeature[] }>(
-    `${PHOTON}/reverse?lon=${p[0].toFixed(4)}&lat=${p[1].toFixed(4)}&radius=${radiusKm}&limit=${limit}&osm_tag=${POI_TAGS[category]}`,
+    photonUrl("reverse", params),
     { ttl: 1800, timeout: 8000 },
   );
   return data.features

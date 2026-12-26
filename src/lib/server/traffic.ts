@@ -159,7 +159,15 @@ export async function incidentsIn(boxes: BBox[]): Promise<{ items: Incident[]; t
   const found = new Map<string, Incident>();
   const add = (list: Incident[]) => list.forEach((i) => found.set(i.id, i));
 
-  const jobs: Promise<void>[] = [Promise.all(boxes.map(community)).then((r) => r.forEach(add))];
+  // Community incidents are an optional enrichment. A missing/unavailable
+  // database must not turn an otherwise valid route request into a 500.
+  const jobs: Promise<void>[] = [
+    Promise.all(boxes.map(community))
+      .then((r) => r.forEach(add))
+      .catch(() => {
+        traffic.failed.push("Comunidade NEXUS");
+      }),
+  ];
   const provider = (name: string, run: () => Promise<Incident[][]>) => {
     jobs.push(
       run()

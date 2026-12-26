@@ -190,6 +190,7 @@ export class DriverWorld {
   private dirty = true;
   private lastTileCheck = 0;
   private disposed = false;
+  private initialTileTimer: ReturnType<typeof setTimeout> | null = null;
   private routeTexture: THREE.CanvasTexture;
   private mats: ReturnType<typeof createMaterials>;
   private arrow: THREE.Mesh | null = null;
@@ -253,6 +254,9 @@ export class DriverWorld {
     this.surface.add(ground);
     this.car = buildCar();
     this.scene.add(this.car.group);
+    this.initialTileTimer = setTimeout(() => {
+      if (!this.disposed && !this.tiles.size) this.onStatus("error");
+    }, 12000);
 
     // Só constrói o que fica a até ~400 m da rota.
     for (let d = 0; d <= path.length; d += 100) {
@@ -338,6 +342,13 @@ export class DriverWorld {
     }
   }
 
+  retryTiles(pose: LngLat) {
+    this.failedUntil = 0;
+    const [x, z] = this.world(pose);
+    void this.ensureTiles(x, z, pose);
+    this.onStatus("loading");
+  }
+
   private drop(key: string, tile: Tile) {
     this.surface.remove(tile.group);
     tile.group.traverse((o) => {
@@ -384,13 +395,14 @@ export class DriverWorld {
       }
       if (!data.byteLength || this.disposed) {
         this.pending.delete(key);
+        if (!this.pending.size && !this.queue.length && !this.tiles.size) this.onStatus("ready");
         return;
       }
       this.queue.push({ key, x, y, data });
     } catch {
       this.pending.delete(key);
       this.failedUntil = performance.now() + 4000;
-      if (!this.tiles.size) this.onStatus("error");
+      if (!this.tiles.size && !this.pending.size) this.onStatus("error");
     }
   }
 
@@ -421,6 +433,8 @@ export class DriverWorld {
 
     this.surface.add(group);
     this.tiles.set(key, tile);
+    if (this.initialTileTimer) clearTimeout(this.initialTileTimer);
+    this.initialTileTimer = null;
     this.dirty = true;
     this.onStatus("ready");
   }
@@ -661,7 +675,7 @@ export class DriverWorld {
       } else {
         const highway = cls === "motorway" || cls === "trunk";
         const target = cls === "service" ? small : highway ? big : asphalt;
-        ribbon(target, pts, w / 2);
+        ribbon(target, pts, w / 2, 0, { s: 0, scale: 5 });
         for (const p of [pts[0], pts[pts.length - 1]]) disc(target, p[0], p[1], w / 2);
         if (cls !== "service" && !highway) {
           ribbon(casing, pts, w / 2 + 2.1);
@@ -1238,6 +1252,8 @@ export class DriverWorld {
 
   dispose() {
     this.disposed = true;
+    if (this.initialTileTimer) clearTimeout(this.initialTileTimer);
+    this.initialTileTimer = null;
     this.canvas.removeEventListener("pointerdown", this.down);
     this.canvas.removeEventListener("webglcontextlost", this.onContextLost);
     this.canvas.removeEventListener("webglcontextrestored", this.onContextRestored);
@@ -1275,6 +1291,7 @@ export class DriverWorld {
     for (const m of Object.values(this.mats)) materials.add(m);
     if (this.mats.wall.map) textures.add(this.mats.wall.map);
     if (this.mats.wall.emissiveMap) textures.add(this.mats.wall.emissiveMap);
+    if (this.mats.road.map) textures.add(this.mats.road.map);
 
     geometries.forEach((g) => g.dispose());
     materials.forEach((m) => m.dispose());
@@ -1313,6 +1330,7 @@ function createMaterials(route: THREE.Texture, maxAniso = 8) {
   const flat = (color: number) =>
     new THREE.MeshBasicMaterial({ color, depthWrite: false, side: THREE.DoubleSide });
   const { map, glow } = windowTextures(maxAniso);
+  const asphalt = asphaltTexture(maxAniso);
   return {
     ground: flat(C.ground),
     green: flat(C.green),
@@ -1321,8 +1339,8 @@ function createMaterials(route: THREE.Texture, maxAniso = 8) {
     path: flat(C.path),
     sidewalk: flat(C.sidewalk),
     service: flat(C.service),
-    road: flat(C.road),
-    bigRoad: flat(C.bigRoad),
+    road: new THREE.MeshBasicMaterial({ color: 0xffffff, map: asphalt, depthWrite: false, side: THREE.DoubleSide }),
+    bigRoad: new THREE.MeshBasicMaterial({ color: 0xe5e8ed, map: asphalt, depthWrite: false, side: THREE.DoubleSide }),
     white: flat(C.line),
     yellow: flat(C.yellow),
     deck: new THREE.MeshBasicMaterial({ color: C.bigRoad, side: THREE.DoubleSide }),
@@ -1359,6 +1377,28 @@ function createMaterials(route: THREE.Texture, maxAniso = 8) {
     tunnel: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
     tunnelLight: new THREE.MeshBasicMaterial({ color: 0xffe9c0, side: THREE.DoubleSide }),
   };
+}
+
+function asphaltTexture(maxAniso: number) {
+  const [canvas, ctx] = canvas2d(256, 256);
+  ctx.fillStyle = "#343942";
+  ctx.fillRect(0, 0, 256, 256);
+  let seed = 173;
+  for (let i = 0; i < 5200; i++) {
+    seed = (seed * 16807) % 2147483647;
+    const x = seed % 256;
+    seed = (seed * 16807) % 2147483647;
+    const y = seed % 256;
+    const alpha = 0.035 + ((seed % 100) / 100) * 0.11;
+    ctx.fillStyle = i % 3 ? `rgba(210,216,225,${alpha})` : `rgba(8,10,14,${alpha * 1.5})`;
+    ctx.fillRect(x, y, 1 + (seed % 2), 1 + (seed % 2));
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = maxAniso;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
 
 function canvas2d(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -1509,14 +1549,16 @@ function buildSky(isNight = false): THREE.Mesh {
   return mesh;
 }
 
-/** Sedã branco de baixa contagem de polígonos, olhando para -z. */
+/** Hatch compacto de proporções reais, olhando para -z. Sem marca ou emblema. */
 function buildCar() {
   const group = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0, emissive: 0xcfd6ff, emissiveIntensity: 0.28 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x1b2a55, roughness: 0.15, metalness: 0.4 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x14172c, roughness: 0.8 });
-  const brake = new THREE.MeshStandardMaterial({ color: 0xff2a3a, emissive: 0xff1a2c, emissiveIntensity: 0.9 });
-  const lamp = new THREE.MeshBasicMaterial({ color: 0xfff6dc });
+  const paint = new THREE.MeshStandardMaterial({ color: 0xc7d5e2, roughness: 0.28, metalness: 0.42, emissive: 0x202833, emissiveIntensity: 0.12 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x172636, roughness: 0.18, metalness: 0.32 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x101318, roughness: 0.78 });
+  const trim = new THREE.MeshStandardMaterial({ color: 0x343a41, roughness: 0.45, metalness: 0.35 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0x9ba8b2, roughness: 0.25, metalness: 0.8 });
+  const brake = new THREE.MeshStandardMaterial({ color: 0xb91124, emissive: 0x740918, emissiveIntensity: 0.48 });
+  const lamp = new THREE.MeshStandardMaterial({ color: 0xfff4d5, emissive: 0xffe6a8, emissiveIntensity: 1.15 });
 
   // Perfil lateral: x do desenho = comprimento (frente positiva), y = altura.
   const extrude = (pts: P2[], width: number, bevel: number, mat: THREE.Material) => {
@@ -1529,12 +1571,13 @@ function buildCar() {
     group.add(mesh);
     return mesh;
   };
-  extrude([[-2.15, 0.42], [2.1, 0.42], [2.2, 0.62], [2.05, 0.8], [1.0, 0.95], [-1.6, 0.98], [-2.15, 0.92], [-2.22, 0.66]], 1.86, 0.12, paint);
-  extrude([[-1.7, 0.95], [0.95, 0.95], [0.2, 1.38], [-1.0, 1.4]], 1.6, 0.1, glass);
-  extrude([[-1.02, 1.42], [0.16, 1.4], [0.05, 1.47], [-0.9, 1.48]], 1.46, 0.05, paint);
+  extrude([[-2.14, 0.43], [2.08, 0.43], [2.19, 0.57], [2.1, 0.78], [1.83, 0.91], [0.75, 1.0], [-1.6, 0.98], [-2.08, 0.88], [-2.2, 0.62]], 1.82, 0.15, paint);
+  extrude([[-1.62, 0.96], [0.7, 0.98], [0.54, 1.29], [0.28, 1.38], [-1.12, 1.35], [-1.53, 1.13]], 1.58, 0.08, glass);
+  extrude([[-1.05, 1.38], [0.3, 1.4], [0.16, 1.48], [-0.94, 1.48]], 1.42, 0.05, paint);
 
   const wheels: THREE.Mesh[] = [];
-  const tire = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 18).rotateZ(Math.PI / 2);
+  const tire = new THREE.CylinderGeometry(0.34, 0.34, 0.25, 24).rotateZ(Math.PI / 2);
+  const rim = new THREE.CylinderGeometry(0.205, 0.205, 0.265, 16).rotateZ(Math.PI / 2);
   for (const x of [-0.84, 0.84])
     for (const z of [-1.38, 1.38]) {
       const w = new THREE.Mesh(tire, dark);
@@ -1542,6 +1585,9 @@ function buildCar() {
       w.renderOrder = 25;
       wheels.push(w);
       group.add(w);
+      const hub = new THREE.Mesh(rim, chrome);
+      hub.position.set(x, 0.34, z);
+      group.add(hub);
     }
   const part = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -1550,12 +1596,18 @@ function buildCar() {
     group.add(mesh);
   };
   for (const s of [-1, 1]) {
-    part(0.46, 0.13, 0.08, s * 0.64, 0.78, 2.33, brake);
-    part(0.42, 0.12, 0.08, s * 0.64, 0.7, -2.27, lamp);
-    part(0.2, 0.13, 0.12, s * 1.02, 1.02, -0.6, paint);
+    part(0.42, 0.14, 0.07, s * 0.65, 0.78, 2.12, brake);
+    part(0.42, 0.12, 0.07, s * 0.64, 0.72, -2.1, lamp);
+    part(0.14, 0.18, 0.48, s * 0.92, 1.03, -0.38, paint);
+    part(0.42, 0.045, 1.15, s * 0.92, 0.57, 0, trim);
   }
-  part(0.8, 0.06, 0.08, 0, 0.8, 2.34, brake);
-  part(0.5, 0.14, 0.04, 0, 0.58, 2.34, lamp);
+  // Para-choques, grade frontal discreta e molduras laterais.
+  part(1.48, 0.16, 0.1, 0, 0.52, -2.12, trim);
+  part(0.62, 0.22, 0.045, 0, 0.66, -2.17, dark);
+  part(1.48, 0.13, 0.1, 0, 0.52, 2.12, trim);
+  part(0.62, 0.09, 0.07, 0, 0.77, 2.13, brake);
+  for (const x of [-0.24, 0, 0.24]) part(0.035, 0.16, 0.025, x, 0.67, -2.2, chrome);
+  for (const x of [-0.35, 0.35]) part(0.24, 0.035, 0.04, x, 0.48, -2.18, lamp);
 
   const halo = new THREE.Mesh(
     new THREE.RingGeometry(2.75, 2.98, 48).rotateX(-Math.PI / 2),

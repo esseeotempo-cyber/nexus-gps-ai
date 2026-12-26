@@ -60,6 +60,8 @@ export async function destroySession() {
 }
 
 const GUEST_EMAIL = "visitante@nexus-gps-ai.local";  async function guestUser(): Promise<SessionUser> {   const select = { id: users.id, name: users.name, email: users.email, settings: users.settings, whatsappPhone: users.whatsappPhone, createdAt: users.createdAt };   const [existing] = await db.select(select).from(users).where(eq(users.email, GUEST_EMAIL));   if (existing) return { ...existing, settings: normalizeSettings(existing.settings) };   const [created] = await db.insert(users).values({ name: "Visitante", email: GUEST_EMAIL, passwordHash: "sem-login", settings: DEFAULT_SETTINGS }).returning(select);   return { ...created, settings: normalizeSettings(created.settings) }; }  export async function getUser(): Promise<SessionUser | null> {
+  // Public route planning works without PostgreSQL; account features do not.
+  if (!process.env.DATABASE_URL) return null;
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return guestUser();
   const [row] = await db

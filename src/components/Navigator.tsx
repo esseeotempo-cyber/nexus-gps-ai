@@ -536,7 +536,9 @@ export default function Navigator({
     ? ""
     : nav.mode === "simulation"
       ? "Simulação"
-      : nav.status !== "active"
+      : nav.gpsQuality === "sem sinal"
+        ? "GPS sem sinal"
+        : nav.status !== "active"
         ? "Aguardando GPS"
         : `GPS fundido ±${nav.accuracy} m`;
   const mapIncidents = route ? route.incidents : (active?.incidents ?? (nearby.length ? nearby : NO_INCIDENTS));
@@ -602,13 +604,13 @@ export default function Navigator({
                 <div className={`pointer-events-auto space-y-2 short:max-w-72 ${street ? "w-[min(23rem,calc(100%-7.5rem))]" : "w-[min(23rem,calc(100%-4.25rem))] tight:w-[min(23rem,calc(100%-7.5rem))]"}`}>
                   <ManeuverCard nav={nav} compact />
                   <RoadNotice nav={nav} route={route} />
-                  <GpsStatus nav={nav} compact />
+                  <GpsStatus nav={nav} compact onRetry={() => engine.current?.retryGps()} />
                 </div>
                 <div className="pointer-events-auto flex flex-col items-end gap-2">
                   <div className={`hidden ${street ? "xl:block" : "sm:block"}`}>
                     <ViewSwitch modes={modes} value={settings.view} onChange={(view) => update({ view })} />
                   </div>
-                  <div className={`gap-2 short:grid short:grid-cols-2 ${street ? "grid grid-cols-2" : "flex flex-col tight:grid tight:grid-cols-2"}`}>
+                  <div className={`gap-2 ${driver ? "grid grid-cols-2" : street ? "grid grid-cols-2" : "flex flex-col tight:grid tight:grid-cols-2"}`}>
                     <button type="button" className={`hud-btn ${street ? "xl:hidden" : "sm:hidden"}`} aria-label={`Trocar visão. Atual: ${VIEW_MODES[settings.view]}`} onClick={() => update({ view: modes[(modes.indexOf(settings.view) + 1) % 3] })}>
                       <span className="text-sm font-extrabold">{settings.view === "2d" ? "2D" : settings.view === "aerial" ? "3D" : "Carro"}</span>
                     </button>

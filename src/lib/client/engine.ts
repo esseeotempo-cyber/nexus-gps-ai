@@ -29,6 +29,7 @@ export type NavState = {
   // new fields
   gpsQuality: FusionResult["quality"];
   gpsStale: boolean;
+  gpsError: string | null;
 };
 
 export type DriveSummary = {
@@ -70,6 +71,7 @@ export class NavEngine {
   private accuracy = 5;
   private gpsQuality: FusionResult["quality"] = "sem sinal";
   private gpsStale = false;
+  private gpsError: string | null = null;
   private paused = false;
   private rate = 1;
   private lead = 1;
@@ -80,6 +82,7 @@ export class NavEngine {
   private fixAt = 0;
   private fuser = new GpsFuser();
   private watch: number | null = null;
+  private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private frame = 0;
   private lastFrame = 0;
   private lastPublish = 0;
@@ -123,7 +126,24 @@ export class NavEngine {
     cancelAnimationFrame(this.frame);
     if (this.watch !== null) navigator.geolocation.clearWatch(this.watch);
     this.watch = null;
+    if (this.pollTimer !== null) clearTimeout(this.pollTimer);
+    this.pollTimer = null;
     this.stopListeningHeading();
+  }
+
+  retryGps() {
+    if (this.mode !== "gps") return;
+    if (this.watch !== null) navigator.geolocation.clearWatch(this.watch);
+    this.watch = null;
+    if (this.pollTimer !== null) clearTimeout(this.pollTimer);
+    this.pollTimer = null;
+    this.gpsError = null;
+    this.gpsQuality = "sem sinal";
+    this.gpsStale = false;
+    this.speed = 0;
+    this.status = "waiting";
+    this.startGps();
+    this.publish();
   }
 
   setPaused(v: boolean) {
@@ -164,14 +184,14 @@ export class NavEngine {
 
   private startGps() {
     if (!("geolocation" in navigator)) {
-      this.hooks.onGpsError("Este dispositivo não oferece localização.");
+      this.reportGpsError("Este dispositivo não oferece localização.");
       return;
     }
     // High accuracy, but with sane maximumAge to avoid stale cache
     this.watch = navigator.geolocation.watchPosition(
       (p) => this.onFix(p),
       (e) =>
-        this.hooks.onGpsError(
+        this.reportGpsError(
           e.code === e.PERMISSION_DENIED
             ? "Localização bloqueada. Libere o acesso nas configurações do navegador para navegar com GPS."
             : e.code === 2
@@ -182,16 +202,37 @@ export class NavEngine {
     );
     this.startListeningHeading();
     // Fallback poll: watchPosition sometimes stalls in background; also poll getCurrentPosition every 5s
-    const poll = () => {
-      if (this.status === "arrived" || this.watch === null) return;
-      navigator.geolocation.getCurrentPosition(
-        (p) => this.onFix(p),
-        () => {},
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 },
-      );
-      setTimeout(poll, 5000);
-    };
-    setTimeout(poll, 5000);
+    this.pollTimer = setTimeout(this.pollGps, 5000);
+  }
+
+  private pollGps = () => {
+    if (this.status === "arrived" || this.watch === null) return;
+    navigator.geolocation.getCurrentPosition(
+      (p) => this.onFix(p),
+      (e) => {
+        if (e.code === e.PERMISSION_DENIED || !this.gpsError) {
+          this.reportGpsError(
+            e.code === e.PERMISSION_DENIED
+              ? "Localização bloqueada. Libere o acesso nas configurações do navegador para navegar com GPS."
+              : e.code === 2
+                ? "O GPS ainda não encontrou sua posição. Vá para um local aberto e tente novamente."
+                : "O GPS demorou para responder. Confira a localização do aparelho e tente novamente.",
+          );
+        }
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 },
+    );
+    this.pollTimer = setTimeout(this.pollGps, 5000);
+  };
+
+  private reportGpsError(message: string) {
+    const changed = this.gpsError !== message;
+    this.gpsError = message;
+    this.gpsQuality = "sem sinal";
+    this.gpsStale = true;
+    this.speed = 0;
+    if (changed) this.hooks.onGpsError(message);
+    this.publish();
   }
 
   private startListeningHeading() {
@@ -223,6 +264,7 @@ export class NavEngine {
   }
 
   private onFix(p: GeolocationPosition) {
+    this.gpsError = null;
     const now = performance.now();
     const routeHeading = this.path.headingAt(this.at, 8);
     const rawHeading = p.coords.heading !== null && !Number.isNaN(p.coords.heading) ? p.coords.heading : null;
@@ -318,8 +360,9 @@ export class NavEngine {
     }
 
     if (this.status === "waiting") {
-      // Require at least 2 fixes with decent accuracy before activating to avoid initial spike
-      if (fused.accuracy < 55 || this.fuserHistoryCount() >= 2) {
+      // Don’t project a far-away fix onto the route (which can falsely put the
+      // driver at the destination). A nearby fix or two consistent fixes are required.
+      if (snap.offset <= limit && (fused.accuracy < 55 || this.fuserHistoryCount() >= 2)) {
         this.status = "active";
         this.at = snap.at;
         this.guidance = new Guidance(this.route.steps, this.route.curves, snap.at);
@@ -417,9 +460,10 @@ export class NavEngine {
           this.gpsQuality = ext.quality;
           this.gpsStale = ext.stale;
         } else {
-          // Stale: slowly drift, show warning
+          // Without a recent fix, stop claiming the last GPS speed is current.
           this.gpsStale = true;
           this.gpsQuality = "sem sinal";
+          this.speed = 0;
         }
       }
       const prompt =
@@ -477,7 +521,7 @@ export class NavEngine {
       at: this.at,
       speedKmh: Math.round(this.speed * 3.6),
       accuracy: Math.round(this.accuracy),
-      weakSignal: this.gpsQuality === "fraca" || this.gpsQuality === "sem sinal" || this.accuracy > 32,
+      weakSignal: this.mode === "gps" && this.status === "active" && (this.gpsQuality === "fraca" || this.gpsQuality === "sem sinal" || this.accuracy > 32),
       offRoute: this.offCount >= 3,
       remainingM,
       remainingS: Math.max(0, remainingS + pending),
@@ -488,6 +532,7 @@ export class NavEngine {
       curve: c ? { ...c, in: Math.max(0, c.at - this.at) } : null,
       gpsQuality: this.gpsQuality,
       gpsStale: this.gpsStale,
+      gpsError: this.gpsError,
     });
   }
 }

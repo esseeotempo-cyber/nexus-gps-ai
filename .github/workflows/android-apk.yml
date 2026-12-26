@@ -40,7 +40,7 @@ jobs:
           java-version: "21"
 
       - name: Instalar dependências web e Capacitor
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Criar projeto Android
         run: npx cap add android

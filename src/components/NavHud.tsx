@@ -79,9 +79,11 @@ export function RoadNotice({ nav, route }: { nav: NavState; route: RouteOption }
   if (nav.offRoute) {
     text = "Fora da rota. Recalculando…";
     tone = "warn";
-  } else if (nav.weakSignal && nav.status === "active") {
-    // Less alarmist, actionable
-    text = `GPS fraco ±${nav.accuracy}m — siga a via, já recalibramos`;
+  } else if (nav.mode === "gps" && nav.status === "active" && nav.gpsQuality === "sem sinal") {
+    text = "GPS sem sinal. Aguardando uma posição atualizada.";
+    tone = "warn";
+  } else if (nav.mode === "gps" && nav.weakSignal && nav.status === "active") {
+    text = `GPS fraco ±${nav.accuracy}m — confira a posição e mantenha atenção à via`;
     tone = "warn";
   } else if (incident) {
     text = `${INCIDENT_LABELS[incident.type]} em ${fmtDistance((incident.at ?? 0) - nav.at)}`;

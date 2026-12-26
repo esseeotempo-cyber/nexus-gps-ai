@@ -2,7 +2,7 @@
 
 Plataforma de navegação GPS com copiloto de IA, visualização 2D/3D, inteligência de rotas, ocorrências viárias e gestão de combustível.
 
-> Estado do pacote: base consolidada de desenvolvimento. A compilação e os testes automatizados ainda precisam ser executados em um ambiente com dependências instaladas e banco PostgreSQL configurado.
+> O planejador de rotas pode ser executado sem banco. PostgreSQL habilita contas, lugares salvos, viagens, alertas e histórico.
 
 ## Funcionalidades presentes
 
@@ -15,6 +15,7 @@ Plataforma de navegação GPS com copiloto de IA, visualização 2D/3D, intelig�
 - Cálculo de consumo observado entre abastecimentos de tanque cheio.
 - Previsão de combustível com indicação explícita quando o nível atual é desconhecido.
 - Manifesto PWA, ícones e service worker inicial.
+- Busca OSM de contingência pelo catálogo, para pacotes instalados no aparelho.
 
 ## Tecnologias
 
@@ -24,19 +25,18 @@ Next.js 16, React 19, TypeScript, MapLibre GL, Three.js, Drizzle ORM, PostgreSQL
 
 - Node.js compatível com Next.js 16.
 - npm.
-- PostgreSQL.
+- PostgreSQL para recursos de conta, lugares salvos, viagens, alertas e histórico.
 - Chaves de serviços externos apenas quando a integração correspondente for habilitada.
 
 ## Configuração local
 
 1. Copie `.env.example` para `.env.local`.
-2. Configure `DATABASE_URL` para um banco PostgreSQL de desenvolvimento.
+2. Para usar contas e recursos salvos, descomente e configure `DATABASE_URL` para um banco PostgreSQL de desenvolvimento. Execute `drizzle/0000_core_schema.sql` e depois `drizzle/0001_nexus_fuel_ai.sql` no banco. Sem PostgreSQL, o planejador de rotas continua disponível e os recursos de conta ficam desativados.
 3. Configure opcionalmente as integrações descritas no arquivo de ambiente.
-4. Instale as dependências e aplique a migration:
+4. Instale as dependências:
 
 ```bash
 npm install
-# Execute drizzle/0001_nexus_fuel_ai.sql no banco configurado
 ```
 
 5. Execute os comandos de verificação e desenvolvimento:
@@ -53,6 +53,20 @@ Para gerar a versão de produção:
 npm run build
 npm run start
 ```
+
+## Deploy no Railway
+
+O `railway.toml` padroniza o builder Railpack, os comandos de build e start, a política de reinício e a verificação de saúde. O servidor Next escuta em `0.0.0.0` e usa a porta fornecida pelo Railway (`PORT`). Configure o healthcheck HTTP como **`/health`**; ele devolve `200` e `{ "status": "ok" }` sem consultar o PostgreSQL. O endpoint `/api/health` é um diagnóstico de dependências e não deve ser usado como liveness.
+
+O lockfile versionado deve ser instalado com `npm ci`. Se a configuração do serviço Railway estiver definida no painel, use `npm ci --no-audit --no-fund && npm run build`, `npm run start` e `/health` para manter os mesmos comandos do `railway.toml`.
+
+## Catálogo NEXUS e mapas offline da Região Sul
+
+O PWA e o serviço de catálogo são peças separadas. O PWA consulta `GET /api/catalog`, que valida um `manifest.json` leve; o painel de pacotes em `/offline` baixa somente arquivos marcados como disponíveis, valida tamanho e SHA-256, e mantém os arquivos no Cache Storage do aparelho. `NEXUS_CATALOG_URL` pode apontar o endpoint para um manifesto HTTPS externo. O arquivo inicial está em `public/catalog/manifest.json`.
+
+Os pacotes PR, SC e RS ainda aparecem como indisponíveis até o Painel NEXUS publicar assets reais. Não se devem inventar checksums nem indicar pacote como pronto sem gerar os arquivos. O pipeline de dados deve rodar fora do build do Railway: obter extratos OSM da [Geofabrik](https://download.geofabrik.de/south-america/brazil/sul.html), produzir tiles PMTiles, índice de busca e grafo compatíveis, calcular SHA-256 e tamanho dos arquivos, e publicar os assets em storage/CDN com HTTPS, CORS e suporte a requisições de leitura. O catálogo externo recebe os URLs, hashes, tamanhos, limites e versão gerada. Não versionar os binários e não baixar/processar PBF durante o build do app.
+
+Todos os dados baixáveis devem vir de OpenStreetMap e manter a atribuição `© OpenStreetMap contributors` e os termos ODbL. Google Maps e Waze são somente links externos de abertura quando há internet. Neste estágio, o catálogo/PWA instala os assets e habilita busca local OSM; navegação por grafo sem conexão ainda depende da implementação e publicação de um motor de roteamento compatível. Planejamento online, clima e tráfego ao vivo também precisam de conexão.
 
 ## Fuel AI
 

@@ -75,11 +75,11 @@ export default function DriverView({
     <div className="absolute inset-0 bg-night">
       <canvas ref={canvas} key={routeKey} className="size-full cursor-grab touch-none active:cursor-grabbing" aria-label="Visão 3D do motorista" />
       {status !== "ready" && (
-        <p role="status" className="absolute inset-x-6 top-1/2 mx-auto max-w-sm -translate-y-1/2 rounded-xl bg-panel px-5 py-4 text-center text-base">
+        <div role="status" className="absolute inset-x-6 top-1/2 mx-auto max-w-sm -translate-y-1/2 rounded-xl border border-white/10 bg-panel/95 px-5 py-4 text-center text-base shadow-2xl backdrop-blur">
           {status === "loading" && "Montando a cidade em 3D…"}
-          {status === "error" && "Sem conexão com os blocos do mapa. Tentando de novo…"}
+          {status === "error" && <><p>Não foi possível carregar o cenário 3D agora.</p><button type="button" className="mt-3 rounded-lg bg-sky-500 px-4 py-2 text-sm font-bold text-slate-950" onClick={() => { const pose = engine.current?.pose; if (pose) world.current?.retryTiles([pose.lng, pose.lat]); }}>Tentar novamente</button></>}
           {status === "unsupported" && "Este aparelho não oferece WebGL. Use o mapa 2D."}
-        </p>
+        </div>
       )}
     </div>
   );
