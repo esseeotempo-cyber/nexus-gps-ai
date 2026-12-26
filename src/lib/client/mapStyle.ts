@@ -61,6 +61,16 @@ export const mapStyle: StyleSpecification = {
       maxzoom: 14,
       attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
     },
+    // Camada raster online mantida desativada enquanto o vetor principal funciona.
+    // É ativada automaticamente se o OpenFreeMap falhar ao carregar os tiles.
+    "online-fallback": {
+      type: "raster",
+      tiles: ["https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png"],
+      tileSize: 256,
+      minzoom: 0,
+      maxzoom: 20,
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>',
+    },
     dem: {
       type: "raster-dem",
       tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
@@ -81,6 +91,13 @@ export const mapStyle: StyleSpecification = {
   light: { anchor: "map", color: "#ffffff", intensity: 0.48, position: [1.2, 315, 40] },
   layers: [
     { id: "bg", type: "background", paint: { "background-color": "#edf1f3" } },
+    {
+      id: "online-fallback",
+      type: "raster",
+      source: "online-fallback",
+      layout: { visibility: "none" },
+      paint: { "raster-opacity": 1, "raster-fade-duration": 0 },
+    },
     {
       id: "wood",
       type: "fill",

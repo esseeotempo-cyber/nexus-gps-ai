@@ -63,6 +63,7 @@ export default function MapCanvas(props: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const ready = useRef(false);
+  const fallbackRequested = useRef(false);
   const latest = useRef(props);
   const markers = useRef<Marker[]>([]);
   const vehicle = useRef<Marker | null>(null);
@@ -90,8 +91,25 @@ export default function MapCanvas(props: Props) {
       dragRotate: true,
     });
     map.current = m;
+    const activateOnlineFallback = () => {
+      fallbackRequested.current = true;
+      // O estilo principal continua ativo; a camada raster fica por baixo
+      // das rotas e marcadores, cobrindo a falha dos tiles vetoriais.
+      if (m.getLayer("online-fallback")) {
+        try {
+          m.setLayoutProperty("online-fallback", "visibility", "visible");
+        } catch {
+          // O estilo ainda pode estar sendo aplicado; o evento load tentará novamente.
+        }
+      }
+    };
+    m.on("error", (event) => {
+      const sourceId = (event as { sourceId?: string }).sourceId;
+      if (sourceId === "osm") activateOnlineFallback();
+    });
     m.on("load", () => {
       m.resize();
+      if (fallbackRequested.current) activateOnlineFallback();
       m.addSource("alts", { type: "geojson", data: empty });
       m.addSource("done", { type: "geojson", data: empty });
       m.addSource("main", { type: "geojson", data: empty });
@@ -183,6 +201,7 @@ export default function MapCanvas(props: Props) {
       cancel();
       sizes.disconnect();
       ready.current = false;
+      fallbackRequested.current = false;
       m.remove();
       map.current = null;
     };
