@@ -82,6 +82,15 @@ export type Incident = {
   at?: number;
 };
 
+export type SpeedCamera = {
+  id: string;
+  lat: number;
+  lng: number;
+  name: string;
+  maxspeed: string | null;
+  at: number;
+};
+
 export type TrafficStatus = { live: boolean; sources: string[]; failed: string[] };
 
 export type RouteOption = {
