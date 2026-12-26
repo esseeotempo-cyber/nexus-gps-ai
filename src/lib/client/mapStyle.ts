@@ -56,7 +56,7 @@ export const mapStyle: StyleSpecification = {
   sources: {
     osm: {
       type: "vector",
-      url: "https://tiles.openfreemap.org/planet/latest",
+      url: "https://tiles.openfreemap.org/backup_planet/latest",
       minzoom: 0,
       maxzoom: 14,
       attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
