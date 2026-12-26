@@ -58,14 +58,17 @@ function tileY(lat: number, zoom: number) {
   const rad = (Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI) / 180;
   return Math.floor(((1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2) * 2 ** zoom);
 }
-\nexport default function MapCanvas(props: Props) {
+
+export default function MapCanvas(props: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const ready = useRef(false);
   const latest = useRef(props);
   const markers = useRef<Marker[]>([]);
   const vehicle = useRef<Marker | null>(null);
-  const [loaded, setLoaded] = useState(false);\n  const [offlineBusy, setOfflineBusy] = useState(false);\n  const [offlineStatus, setOfflineStatus] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [offlineBusy, setOfflineBusy] = useState(false);
+  const [offlineStatus, setOfflineStatus] = useState("");
   useEffect(() => {
     latest.current = props;
   });
@@ -305,7 +308,8 @@ function tileY(lat: number, zoom: number) {
       const metadataUrl = "https://tiles.openfreemap.org/backup_planet/latest";
       const metadataResponse = await fetch(metadataUrl);
       if (!metadataResponse.ok) throw new Error("Não foi possível acessar o serviço de mapas.");
-      const metadataCacheResponse = metadataResponse.clone();\n      const metadata = await metadataResponse.json() as { tiles?: string[] };
+      const metadataCacheResponse = metadataResponse.clone();
+      const metadata = await metadataResponse.json() as { tiles?: string[] };
       const template = metadata.tiles?.[0];
       if (!template) throw new Error("O provedor não informou os endereços dos mapas.");
       const bounds = m.getBounds();
@@ -349,7 +353,8 @@ function tileY(lat: number, zoom: number) {
       setOfflineBusy(false);
     }
   };
-\n  // O MapLibre altera as classes do próprio contêiner, por isso ele fica isolado.
+
+  // O MapLibre altera as classes do próprio contêiner, por isso ele fica isolado.
   return (
     <div className={`absolute inset-0 ${hidden ? "hidden" : ""}`} aria-label="Mapa" role="region">
       <div ref={box} className="size-full" />
