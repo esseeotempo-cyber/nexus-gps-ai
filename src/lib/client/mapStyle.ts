@@ -32,7 +32,7 @@ const label = (
   filter: ExpressionSpecification,
   size: number | ExpressionSpecification,
   minzoom: number,
-  color = "#f0f2f5",
+  color = "#35495a",
 ): LayerSpecification => ({
   id,
   type: "symbol",
@@ -46,7 +46,7 @@ const label = (
     "text-size": size,
     "text-max-width": 8,
   },
-  paint: { "text-color": color, "text-halo-color": "#222834", "text-halo-width": 1.6 },
+  paint: { "text-color": color, "text-halo-color": "#ffffff", "text-halo-width": 1.6 },
 });
 
 /** Estilo próprio sobre dados OpenStreetMap servidos pelo OpenFreeMap. */
