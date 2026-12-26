@@ -27,7 +27,7 @@ async function saveMetadata(pkg: OfflinePackage) {
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const transaction = request.result.transaction("packages", "readwrite");
-      transaction.objectStore("packages").put({ id: pkg.id, version: pkg.version, sha256: pkg.sha256, installedAt: Date.now() });
+      transaction.objectStore("packages").put({ id: pkg.id, version: pkg.version, sha256: pkg.sha256, mapTilesSha256: pkg.files.mapTiles?.sha256 ?? null, installedAt: Date.now() });
       transaction.oncomplete = () => { request.result.close(); resolve(); };
       transaction.onerror = () => { request.result.close(); reject(transaction.error); };
     };
@@ -48,7 +48,7 @@ async function removeMetadata(pkg: OfflinePackage) {
   if (navigator.storage?.getDirectory) {
     try {
       const root = await navigator.storage.getDirectory();
-      await Promise.all(fileList(pkg).map((file) => file && root.removeEntry(`nexus-${file.sha256}.json`).catch(() => {})));
+      await Promise.all(fileList(pkg).map((file) => file && root.removeEntry(`nexus-${file.sha256}.${file.format === "pmtiles" ? "pmtiles" : "json"}`).catch(() => {})));
     } catch {
       // Cache Storage remains the supported fallback on browsers without OPFS.
     }
@@ -58,7 +58,8 @@ async function removeMetadata(pkg: OfflinePackage) {
 async function saveToOpfs(file: OfflinePackage["files"][keyof OfflinePackage["files"]], blob: Blob) {
   if (!file || !navigator.storage?.getDirectory) return;
   const root = await navigator.storage.getDirectory();
-  const handle = await root.getFileHandle(`nexus-${file.sha256}.json`, { create: true });
+  const extension = file.format === "pmtiles" ? "pmtiles" : "json";
+  const handle = await root.getFileHandle(`nexus-${file.sha256}.${extension}`, { create: true });
   const writable = await handle.createWritable();
   await writable.write(blob);
   await writable.close();
@@ -133,7 +134,8 @@ export default function OfflineCatalogPanel() {
         if ((await hash(bytes)).toLowerCase() !== file.sha256.toLowerCase()) throw new Error("O checksum SHA-256 não confere. Pacote descartado.");
         const headers = new Headers(response.headers);
         headers.set("X-Nexus-Package-SHA256", file.sha256);
-        const blob = new Blob([bytes], { type: headers.get("Content-Type") ?? "application/json" });
+        const contentType = file.format === "pmtiles" ? "application/vnd.pmtiles" : headers.get("Content-Type") ?? "application/json";
+        const blob = new Blob([bytes], { type: contentType });
         await saveToOpfs(file, blob);
         await cache.put(url, new Response(bytes, { status: 200, headers }));
         written.push(url);
@@ -141,7 +143,7 @@ export default function OfflineCatalogPanel() {
       await saveMetadata(pkg);
       markOfflinePackageInstalled(pkg);
       setInstalled((items) => [...new Set([...items, pkg.id])]);
-      setMessage(`${pkg.name} salvo neste aparelho. Busca OSM offline pronta; rotas completas ainda precisam de serviço de roteamento.`);
+      setMessage(`${pkg.name} salvo neste aparelho. Dados salvos no armazenamento interno deste aparelho. Mapas vetoriais PMTiles podem ser exibidos sem conexão; cálculo de rotas offline depende de um grafo de roteamento instalado.`);
     } catch (error) {
       const cache = await caches.open(CACHE_NAME);
       await Promise.all(written.map((url) => cache.delete(url)));
@@ -167,7 +169,7 @@ export default function OfflineCatalogPanel() {
       <header>
         <p className="text-sm font-bold uppercase tracking-widest text-route">Painel NEXUS · dados abertos</p>
         <h1 className="mt-2 text-3xl font-extrabold">Pacotes offline da Região Sul</h1>
-        <p className="mt-2 text-muted">O download do índice de busca não equivale ao mapa offline. Para guardar o mapa da região que será usada, abra a navegação online e toque em “Baixar área para offline”.</p>
+        <p className="mt-2 text-muted">Baixe o pacote vetorial PMTiles da Região Sul para guardar o mapa no armazenamento interno do aparelho. O arquivo é validado por tamanho e SHA-256 e permanece disponível sem conexão enquanto os dados do aplicativo não forem apagados.</p>
       </header>
       {message && <p role="status" className="rounded-xl border border-edge bg-raised p-3 text-sm">{message}</p>}
       {!catalog ? <p className="text-muted">Lendo catálogo…</p> : (
