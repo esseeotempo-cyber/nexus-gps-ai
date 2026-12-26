@@ -17,6 +17,8 @@ export const settingsSchema = z.object({
   avoidHighways: z.boolean().default(false),
   view: z.enum(["2d", "physical", "aerial", "driver"]).default("driver"),
   voice: z.boolean().default(true),
+  /** URI da voz TTS escolhida no dispositivo; vazio seleciona automaticamente. */
+  voiceName: z.string().max(256).default(""),
   /** Multiplicador da antecedência das instruções. */
   lead: z.number().min(0.7).max(1.6).default(1),
   /** Ajusta a antecedência automaticamente pelas viagens gravadas. */
