@@ -24,6 +24,7 @@ type Props = {
   onPickRoute: (id: string) => void;
   onPickPoi: (poi: Poi) => void;
   onPickPoint: (p: LngLat) => void;
+  onSpeedCameras: (items: SpeedCamera[]) => void;
 };
 
 const empty = { type: "FeatureCollection" as const, features: [] };
@@ -305,6 +306,7 @@ export default function MapCanvas(props: Props) {
     const active = routes.find((route) => route.id === activeId);
     if (!active || active.coords.length < 2) {
       setSpeedCameras([]);
+      latest.current.onSpeedCameras([]);
       return;
     }
     const controller = new AbortController();
@@ -321,10 +323,11 @@ export default function MapCanvas(props: Props) {
         if (!response.ok) throw new Error("Não foi possível carregar os radares.");
         return response.json() as Promise<SpeedCamera[]>;
       })
-      .then((items) => setSpeedCameras(items))
+      .then((items) => { setSpeedCameras(items); latest.current.onSpeedCameras(items); })
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === "AbortError") return;
         setSpeedCameras([]);
+        latest.current.onSpeedCameras([]);
       });
     return () => controller.abort();
   }, [routes, activeId]);
