@@ -172,6 +172,7 @@ export class DriverWorld {
   private dynamic = new THREE.Group();
   private sky: THREE.Mesh;
   private car: ReturnType<typeof buildCar>;
+  private cockpit: THREE.Group;
   private tiles = new Map<string, Tile>();
   private raw = new Map<string, ArrayBuffer>();
   private pending = new Set<string>();
@@ -253,6 +254,8 @@ export class DriverWorld {
     ground.renderOrder = 0;
     this.surface.add(ground);
     this.car = buildCar();
+    this.cockpit = buildCockpit();
+    this.camera.add(this.cockpit);
     this.scene.add(this.car.group);
     this.initialTileTimer = setTimeout(() => {
       if (!this.disposed && !this.tiles.size) this.onStatus("error");
@@ -1197,6 +1200,7 @@ export class DriverWorld {
 
     const heading = (pose.heading * Math.PI) / 180;
     this.car.group.visible = this.cameraMode === "chase";
+    this.cockpit.visible = this.cameraMode === "cockpit";
     this.car.group.position.set(0, c.y, 0);
     this.car.group.rotation.y = -heading;
     this.car.wheels.forEach((w) => (w.rotation.x -= (pose.speed * safeDt) / 0.34));
@@ -1550,6 +1554,49 @@ function buildSky(isNight = false): THREE.Mesh {
 }
 
 /** Hatch compacto de proporções reais, olhando para -z. Sem marca ou emblema. */
+function buildCockpit() {
+  const group = new THREE.Group();
+  const dash = new THREE.MeshStandardMaterial({ color: 0x171d22, roughness: 0.82, metalness: 0.08 });
+  const trim = new THREE.MeshStandardMaterial({ color: 0x303a40, roughness: 0.48, metalness: 0.35 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x102b3a, emissive: 0x09202c, emissiveIntensity: 0.55, roughness: 0.28, metalness: 0.25 });
+  const screen = new THREE.MeshBasicMaterial({ color: 0x5ec8dc });
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x090d10, roughness: 0.72 });
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+    return mesh;
+  };
+  // Painel baixo, para-brisa livre e acabamento discreto de automóvel de passeio.
+  box(3.55, 0.42, 0.92, 0, -1.02, -2.05, dash);
+  box(3.5, 0.07, 0.9, 0, -0.78, -2.05, trim);
+  box(0.78, 0.34, 0.055, 0, -0.83, -1.56, glass);
+  box(0.62, 0.025, 0.02, 0, -0.76, -1.525, screen);
+  // Quadro de instrumentos e mostradores analógicos estilizados.
+  for (const x of [-0.62, 0.62]) {
+    const dial = new THREE.Mesh(new THREE.CircleGeometry(0.17, 24), glass);
+    dial.position.set(x, -0.79, -1.55);
+    group.add(dial);
+    const rim = new THREE.Mesh(new THREE.RingGeometry(0.17, 0.195, 24), trim);
+    rim.position.set(x, -0.79, -1.535);
+    group.add(rim);
+  }
+  // Volante em primeiro plano, sem cobrir a faixa central da estrada.
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.045, 10, 36), wheelMat);
+  wheel.position.set(0, -0.48, -1.45);
+  group.add(wheel);
+  box(0.19, 0.18, 0.075, 0, -0.48, -1.43, trim);
+  const spoke = box(0.055, 0.34, 0.045, 0, -0.48, -1.42, wheelMat);
+  spoke.rotation.z = Math.PI;
+  for (const side of [-1, 1]) {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 1.55, 8), trim);
+    pillar.position.set(side * 1.52, -0.1, -3.1);
+    pillar.rotation.z = side * -0.12;
+    group.add(pillar);
+  }
+  return group;
+}
+
 function buildCar() {
   const group = new THREE.Group();
   const paint = new THREE.MeshStandardMaterial({ color: 0xc7d5e2, roughness: 0.28, metalness: 0.42, emissive: 0x202833, emissiveIntensity: 0.12 });
