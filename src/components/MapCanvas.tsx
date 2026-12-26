@@ -4,6 +4,7 @@ import maplibregl, { type GeoJSONSource, type Map as MapLibre, type Marker } fro
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { NavEngine } from "@/lib/client/engine";
 import { mapStyle } from "@/lib/client/mapStyle";
+import { loadInstalledSouthMapTiles } from "@/lib/client/offlineMapTiles";
 import { INCIDENT_LABELS, SEVERITY_LABELS } from "@/lib/format";
 import type { Incident, LngLat, Poi, RouteOption, SpeedCamera } from "@/lib/types";
 
@@ -88,17 +89,32 @@ export default function MapCanvas(props: Props) {
   const [loaded, setLoaded] = useState(false);
   const [offlineBusy, setOfflineBusy] = useState(false);
   const [offlineStatus, setOfflineStatus] = useState("");
+  const [offlineMapUrl, setOfflineMapUrl] = useState<string | null>(null);
+  const [offlineMapReady, setOfflineMapReady] = useState(false);
   useEffect(() => {
     latest.current = props;
   });
+  useEffect(() => {
+    let active = true;
+    void loadInstalledSouthMapTiles()
+      .then((url) => { if (active) setOfflineMapUrl(url); })
+      .finally(() => { if (active) setOfflineMapReady(true); });
+    return () => { active = false; };
+  }, []);
 
   // Inicialização única.
   useEffect(() => {
-    if (!box.current) return;
+    if (!offlineMapReady || !box.current) return;
     const p = latest.current;
+    const activeStyle = structuredClone(mapStyle);
+    if (offlineMapUrl) {
+      (activeStyle.sources.osm as { type: "vector"; url: string }).url = offlineMapUrl;
+      const onlineFallback = activeStyle.layers.find((layer) => layer.id === "online-fallback");
+      if (onlineFallback && "layout" in onlineFallback && onlineFallback.layout) onlineFallback.layout.visibility = "none";
+    }
     const m = new maplibregl.Map({
       container: box.current,
-      style: mapStyle,
+      style: activeStyle,
       center: p.origin,
       zoom: 15.2,
       pitch: p.view === "aerial" ? 58 : 0,
@@ -250,7 +266,7 @@ export default function MapCanvas(props: Props) {
       m.remove();
       map.current = null;
     };
-  }, []);
+  }, [offlineMapReady, offlineMapUrl]);
 
   const { view, routes, activeId, destination, origin, stops, incidents, pois, navigating, hidden } = props;
 
