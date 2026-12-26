@@ -94,6 +94,7 @@ async function tomtom(b: BBox, key: string): Promise<Incident[]> {
       source: "TomTom",
       reportedAt: p.startTime ?? null,
       delayS: p.delay ?? 0,
+      path: i.geometry.type === "LineString" ? (i.geometry.coordinates as LngLat[]) : undefined,
     };
   });
 }
@@ -149,6 +150,7 @@ async function waze(b: BBox, url: string): Promise<Incident[]> {
       source: "Waze for Cities",
       reportedAt: iso(j.pubMillis),
       delayS: Math.max(0, j.delay),
+      path: j.line.map((point) => [point.x, point.y] as LngLat),
     });
   }
   return out;
