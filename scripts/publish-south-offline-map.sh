@@ -11,6 +11,8 @@ MANIFEST="$ROOT/public/catalog/manifest.json"
 : "${R2_ACCESS_KEY_ID:?Defina R2_ACCESS_KEY_ID}"
 : "${R2_SECRET_ACCESS_KEY:?Defina R2_SECRET_ACCESS_KEY}"
 : "${NEXUS_CDN_BASE_URL:?Defina NEXUS_CDN_BASE_URL com HTTPS e sem barra final}"
+export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
 
 if [[ ! -s "$FILE" ]]; then
   echo "Arquivo PMTiles não encontrado. Execute scripts/build-south-offline-map.sh primeiro." >&2
@@ -28,6 +30,7 @@ export SIZE SHA VERSION NEXUS_CDN_BASE_URL MANIFEST
 
 aws s3 cp "$FILE" "s3://$R2_BUCKET/br-sul.pmtiles" \
   --endpoint-url "$R2_ENDPOINT" \
+  --region auto \
   --content-type "application/vnd.pmtiles" \
   --cache-control "public,max-age=31536000,immutable"
 
@@ -58,6 +61,7 @@ NODE
 
 aws s3 cp "$MANIFEST" "s3://$R2_BUCKET/manifest.json" \
   --endpoint-url "$R2_ENDPOINT" \
+  --region auto \
   --content-type "application/json; charset=utf-8" \
   --cache-control "public,max-age=300"
 
