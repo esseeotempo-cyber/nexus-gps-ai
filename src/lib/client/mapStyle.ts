@@ -204,9 +204,6 @@ export const mapStyle: StyleSpecification = {
         ],
         "fill-extrusion-opacity": 0.9,
         "fill-extrusion-vertical-gradient": true,
-        "fill-extrusion-ambient-occlusion-intensity": 0.65,
-        "fill-extrusion-ambient-occlusion-radius": 3,
-        "fill-extrusion-ambient-occlusion-ground-attenuation": 0.8,
       },
     },
     {
