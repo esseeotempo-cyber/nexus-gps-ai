@@ -8,14 +8,14 @@ export const PROFILES = {
 } as const;
 export type Profile = keyof typeof PROFILES;
 
-export const VIEW_MODES = { "2d": "Mapa 2D", aerial: "Aérea 3D", driver: "Motorista 3D" } as const;
+export const VIEW_MODES = { "2d": "Mapa 2D", physical: "Mapa físico", aerial: "Aérea 3D", driver: "Motorista 3D" } as const;
 export type ViewMode = keyof typeof VIEW_MODES;
 
 export const settingsSchema = z.object({
   profile: z.enum(["equilibrada", "rapida", "segura", "economica"]).default("equilibrada"),
   avoidTolls: z.boolean().default(false),
   avoidHighways: z.boolean().default(false),
-  view: z.enum(["2d", "aerial", "driver"]).default("driver"),
+  view: z.enum(["2d", "physical", "aerial", "driver"]).default("driver"),
   voice: z.boolean().default(true),
   /** Multiplicador da antecedência das instruções. */
   lead: z.number().min(0.7).max(1.6).default(1),
