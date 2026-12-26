@@ -305,7 +305,8 @@ export default function MapCanvas(props: Props) {
   useEffect(() => {
     const active = routes.find((route) => route.id === activeId);
     if (!active || active.coords.length < 2) {
-      setSpeedCameras([]);
+      speedCameraMarkers.current.forEach((marker) => marker.remove());
+      speedCameraMarkers.current = [];
       latest.current.onSpeedCameras([]);
       return;
     }
