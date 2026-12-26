@@ -167,7 +167,7 @@ export default function OfflineCatalogPanel() {
       <header>
         <p className="text-sm font-bold uppercase tracking-widest text-route">Painel NEXUS · dados abertos</p>
         <h1 className="mt-2 text-3xl font-extrabold">Pacotes offline da Região Sul</h1>
-        <p className="mt-2 text-muted">Pacotes são servidos por CDN configurada no catálogo. O Railway hospeda apenas o app e o catálogo leve.</p>
+        <p className="mt-2 text-muted">O download do índice de busca não equivale ao mapa offline. Para guardar o mapa da região que será usada, abra a navegação online e toque em “Baixar área para offline”.</p>
       </header>
       {message && <p role="status" className="rounded-xl border border-edge bg-raised p-3 text-sm">{message}</p>}
       {!catalog ? <p className="text-muted">Lendo catálogo…</p> : (
@@ -187,7 +187,7 @@ export default function OfflineCatalogPanel() {
                     {ready ? (
                       <button type="button" className="btn-quiet min-h-10" disabled={busy !== null} onClick={() => void remove(pkg)}>Remover</button>
                     ) : pkg.status === "available" ? (
-                      <button type="button" className="btn-primary min-h-10" disabled={busy !== null} onClick={() => void install(pkg)}>{busy === pkg.id ? "Baixando…" : "Baixar pacote"}</button>
+                      <button type="button" className="btn-primary min-h-10" disabled={busy !== null} onClick={() => void install(pkg)}>{busy === pkg.id ? "Baixando…" : pkg.id === "br-sc" ? "Baixar índice de busca" : "Baixar pacote"}</button>
                     ) : <span className="rounded-full bg-raised px-3 py-1 text-xs font-semibold text-muted">Aguardando publicação no CDN</span>}
                   </div>
                 </li>
