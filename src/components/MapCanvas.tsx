@@ -115,6 +115,29 @@ export default function MapCanvas(props: Props) {
       m.addSource("done", { type: "geojson", data: empty });
       m.addSource("main", { type: "geojson", data: empty });
       m.addSource("nav-active", { type: "geojson", data: empty });
+      m.addSource("traffic-live", { type: "geojson", data: empty });
+      m.addLayer({
+        id: "traffic-live-case",
+        type: "line",
+        source: "traffic-live",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#ffffff",
+          "line-opacity": 0.88,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 10, 2, 15, 5, 18, 8],
+        },
+      }, "buildings");
+      m.addLayer({
+        id: "traffic-live-line",
+        type: "line",
+        source: "traffic-live",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": ["match", ["get", "severity"], 3, "#dc2626", 2, "#f97316", "#eab308"],
+          "line-opacity": 0.96,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.5, 15, 4, 18, 7],
+        },
+      }, "buildings");
       const add = (id: string, source: string, color: string, w: number, opacity = 1) =>
         m.addLayer(
           {
@@ -257,6 +280,23 @@ export default function MapCanvas(props: Props) {
   useEffect(() => {
     if (!latest.current.routes.length && !latest.current.navigating) map.current?.easeTo({ center: [oLng, oLat], duration: 700 });
   }, [oLng, oLat]);
+
+  // Trechos de congestionamento recebidos dos feeds de tráfego já configurados.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !loaded || !m.getSource("traffic-live")) return;
+    const features = incidents
+      .filter((incident) => incident.path && incident.path.length >= 2)
+      .map((incident) => ({
+        type: "Feature" as const,
+        properties: { id: incident.id, severity: incident.severity },
+        geometry: { type: "LineString" as const, coordinates: incident.path! },
+      }));
+    (m.getSource("traffic-live") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features,
+    });
+  }, [incidents, loaded]);
 
   // Marcadores.
   useEffect(() => {
