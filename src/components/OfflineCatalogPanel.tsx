@@ -144,6 +144,7 @@ export default function OfflineCatalogPanel() {
       markOfflinePackageInstalled(pkg);
       setInstalled((items) => [...new Set([...items, pkg.id])]);
       setMessage(`${pkg.name} salvo neste aparelho. Dados salvos no armazenamento interno deste aparelho. Mapas vetoriais PMTiles podem ser exibidos sem conexão; cálculo de rotas offline depende de um grafo de roteamento instalado.`);
+      window.dispatchEvent(new Event("nexus-offline-map-updated"));
     } catch (error) {
       const cache = await caches.open(CACHE_NAME);
       await Promise.all(written.map((url) => cache.delete(url)));
@@ -162,6 +163,7 @@ export default function OfflineCatalogPanel() {
     setInstalled((items) => items.filter((id) => id !== pkg.id));
     setBusy(null);
     setMessage(`${pkg.name} removido deste aparelho.`);
+    window.dispatchEvent(new Event("nexus-offline-map-updated"));
   };
 
   return (
