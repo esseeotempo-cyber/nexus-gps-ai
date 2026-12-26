@@ -96,10 +96,17 @@ export default function MapCanvas(props: Props) {
   });
   useEffect(() => {
     let active = true;
-    void loadInstalledSouthMapTiles()
-      .then((url) => { if (active) setOfflineMapUrl(url); })
-      .finally(() => { if (active) setOfflineMapReady(true); });
-    return () => { active = false; };
+    const refresh = () => {
+      void loadInstalledSouthMapTiles()
+        .then((url) => { if (active) setOfflineMapUrl(url); })
+        .finally(() => { if (active) setOfflineMapReady(true); });
+    };
+    window.addEventListener("nexus-offline-map-updated", refresh);
+    refresh();
+    return () => {
+      active = false;
+      window.removeEventListener("nexus-offline-map-updated", refresh);
+    };
   }, []);
 
   // Inicialização única.
