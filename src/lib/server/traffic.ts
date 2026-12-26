@@ -181,7 +181,7 @@ export async function incidentsIn(boxes: BBox[]): Promise<{ items: Incident[]; t
         }),
     );
   };
-  const ttKey = process.env.TOMTOM_API_KEY;
+  const ttKey = process.env.TOMTOM_API_KEY?.trim() || process.env["Tom tom apik"]?.trim();
   if (ttKey) provider("TomTom", () => Promise.all(boxes.map((b) => tomtom(b, ttKey))));
   const wzUrl = process.env.WAZE_FEED_URL;
   if (wzUrl) provider("Waze for Cities", () => Promise.all(boxes.map((b) => waze(b, wzUrl))));

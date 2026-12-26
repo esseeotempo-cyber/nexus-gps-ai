@@ -8,10 +8,10 @@ const packageFileSchema = z.object({
 });
 
 const offlinePackageSchema = z.object({
-  id: z.string().regex(/^br-(pr|sc|rs)$/),
+  id: z.string().regex(/^br-(pr|sc|rs|sul)$/),
   name: z.string().min(1),
   region: z.literal("Sul"),
-  state: z.enum(["PR", "SC", "RS"]),
+  state: z.enum(["PR", "SC", "RS", "SUL"]),
   version: z.string().min(1),
   status: z.enum(["available", "unavailable"]),
   sizeBytes: z.number().int().positive().nullable(),
@@ -36,7 +36,7 @@ export const catalogSchema = z.object({
   updatedAt: z.iso.datetime(),
   region: z.literal("Sul"),
   attribution: z.string().min(1),
-  packages: z.array(offlinePackageSchema).length(3),
+  packages: z.array(offlinePackageSchema).length(4),
 });
 
 export type OfflineCatalog = z.infer<typeof catalogSchema>;

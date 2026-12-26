@@ -42,6 +42,19 @@
       "bounds": [-57.65, -33.75, -49.69, -27.08],
       "files": { "mapTiles": null, "searchIndex": null, "routingGraph": null },
       "changelog": "Aguardando publicação de mapas, índice de busca e grafo OSM no storage do Painel NEXUS."
+    },
+    {
+      "id": "br-sul",
+      "name": "Região Sul (PR, SC e RS)",
+      "region": "Sul",
+      "state": "SUL",
+      "version": "0.0.0",
+      "status": "unavailable",
+      "sizeBytes": null,
+      "sha256": null,
+      "bounds": [-57.65, -33.75, -48.02, -22.52],
+      "files": { "mapTiles": null, "searchIndex": null, "routingGraph": null },
+      "changelog": "Aguardando publicação dos assets OSM do PR, SC e RS no storage do Painel NEXUS."
     }
   ]
 }
