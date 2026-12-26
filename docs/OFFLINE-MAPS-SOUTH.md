@@ -18,13 +18,13 @@ Este pacote contém mapa vetorial para visualização offline. Não contém graf
 A geração não acontece no build do Next.js/Railway. O extrato Geofabrik da Região Sul e o processamento Planetiler exigem máquina dedicada com Docker, memória RAM e espaço temporário em disco. Reserve pelo menos 16 GB de RAM e 30 GB livres; para uma máquina de produção, prefira 32 GB de RAM e SSD com folga. Os requisitos reais variam conforme a versão do extrato e do Planetiler.
 
 1. Instale Docker, AWS CLI v2 e `sha256sum`.
-2. Execute `scripts/build-south-offline-map.sh`. O script usa o extrato público `https://download.geofabrik.de/south-america/brazil/sul-latest.osm.pbf` e gera `.offline-data/br-sul.pmtiles` com Planetiler.
+2. Execute `bash scripts/build-south-offline-map.sh`. O script usa o extrato público `https://download.geofabrik.de/south-america/brazil/sul-latest.osm.pbf` e gera `.offline-data/br-sul.pmtiles` com Planetiler.
 3. Configure as variáveis de ambiente:
    - `R2_ENDPOINT`: endpoint S3 do Cloudflare R2.
    - `R2_BUCKET`: bucket privado/público usado para os arquivos do catálogo.
    - `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY`: credenciais de escrita restritas ao bucket.
    - `NEXUS_CDN_BASE_URL`: URL HTTPS pública do CDN, sem barra final.
-4. Execute `scripts/publish-south-offline-map.sh`. Ele envia o PMTiles, calcula SHA-256 e tamanho, atualiza o manifesto local e publica `manifest.json`.
+4. Execute `bash scripts/publish-south-offline-map.sh`. Ele envia o PMTiles, calcula SHA-256 e tamanho, atualiza o manifesto local e publica `manifest.json`.
 5. Configure `NEXUS_CATALOG_URL` no Railway para `${NEXUS_CDN_BASE_URL}/manifest.json`, com HTTPS. Reinicie/reimplante o serviço.
 6. Abra `/offline` no aparelho, atualize o catálogo e instale “Região Sul”. Só depois da publicação do asset e do manifesto o botão de download ficará disponível.
 
