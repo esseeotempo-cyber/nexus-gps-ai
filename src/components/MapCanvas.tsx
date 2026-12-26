@@ -305,7 +305,7 @@ function tileY(lat: number, zoom: number) {
       const metadataUrl = "https://tiles.openfreemap.org/backup_planet/latest";
       const metadataResponse = await fetch(metadataUrl);
       if (!metadataResponse.ok) throw new Error("Não foi possível acessar o serviço de mapas.");
-      const metadata = await metadataResponse.json() as { tiles?: string[] };
+      const metadataCacheResponse = metadataResponse.clone();\n      const metadata = await metadataResponse.json() as { tiles?: string[] };
       const template = metadata.tiles?.[0];
       if (!template) throw new Error("O provedor não informou os endereços dos mapas.");
       const bounds = m.getBounds();
@@ -332,7 +332,7 @@ function tileY(lat: number, zoom: number) {
           const response = await fetch(url);
           if (!response.ok) throw new Error(`Falha ao baixar um bloco do mapa (HTTP ${response.status}).`);
           const copy = response.clone();
-          const size = Number(response.headers.get("content-length") || 0);
+          const size = (await response.clone().arrayBuffer()).byteLength;
           bytes += size;
           if (bytes > 50 * 1024 * 1024) throw new Error("O limite de 50 MB por download foi atingido. Aproxime o zoom e tente novamente.");
           await cache.put(url, copy);
@@ -341,7 +341,7 @@ function tileY(lat: number, zoom: number) {
         }
       });
       await Promise.all(workers);
-      await cache.put(metadataUrl, metadataResponse.clone());
+      await cache.put(metadataUrl, metadataCacheResponse);
       setOfflineStatus(`Área salva para uso offline: ${completed} blocos de mapa.`);
     } catch (error) {
       setOfflineStatus(error instanceof Error ? error.message : "Não foi possível salvar os mapas.");
