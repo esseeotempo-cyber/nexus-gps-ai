@@ -11,20 +11,20 @@ const KY = 110574;
 
 const C = {
   // Realismo: tons dessaturados, sem roxo/amarelo dominante. Inspirado em satélite + render arquitetônico
-  ground: 0x2b303d, // asfalto urbano dessaturado, não roxo
-  green: 0x223d2f, // vegetação mais escura, rica
-  wood: 0x1d3128,
-  water: 0x1a3a4a, // água profunda, sem cyan berrante
-  sidewalk: 0x6e7585, // concreto neutro
-  road: 0x343a46, // asfalto neutro
-  bigRoad: 0x2e3440,
-  service: 0x333942,
-  path: 0x636a79,
-  line: 0xd8dce6, // marca viária branco-gelo, não amarelo
-  yellow: 0xc9a84a, // amarelo ouro envelhecido, só para divisão central
+  ground: 0x777d80, // terreno neutro com leitura diurna
+  green: 0x789b72, // gramados e áreas verdes naturais
+  wood: 0x426b4b,
+  water: 0x6d9eae, // água azul natural
+  sidewalk: 0xaaaead, // calçadas em concreto
+  road: 0x4b5053, // asfalto urbano
+  bigRoad: 0x41484c,
+  service: 0x555b5e,
+  path: 0x8b8e88,
+  line: 0xe8e8df, // sinalização viária branca
+  yellow: 0xe5bd45, // amarelo de sinalização brasileira
   deckSide: 0x7d8290,
-  route: 0x00d4ff, // rota ciano puro, único berrante -> contraste máximo
-  fog: 0x6a6e86, // névoa cinza azulada, não roxa
+  route: 0x1689d5, // azul de navegação de alto contraste
+  fog: 0xb8c4c8, // atmosfera diurna suave
 };
 
 type P2 = [number, number];
@@ -224,16 +224,16 @@ export class DriverWorld {
     // Luz, céu e névoa sincronizados por horário do device.
     const hour = new Date().getHours();
     const isNight = hour < 6 || hour > 19;
-    const fogColor = isNight ? 0x1e2538 : C.fog;
+    const fogColor = isNight ? 0x202b38 : C.fog;
     this.scene.background = new THREE.Color(fogColor);
-    this.scene.fog = new THREE.Fog(fogColor, 160, 900);
+    this.scene.fog = new THREE.Fog(fogColor, 220, 1250);
     this.sky = buildSky(isNight);
     this.scene.add(this.sky, this.surface, this.underground, this.dynamic);
     const hemiTop = isNight ? 0x2a3450 : 0xeef4ff;
     const hemiBottom = isNight ? 0x1a1e2e : 0xcad6e8;
-    const hemiIntensity = isNight ? 0.9 : 1.45;
+    const hemiIntensity = isNight ? 0.85 : 1.65;
     const sunColor = isNight ? 0x8da0ff : 0xfff2e0;
-    const sunIntensity = isNight ? 0.6 : 1.55;
+    const sunIntensity = isNight ? 0.55 : 1.8;
     const sunPos = isNight ? new THREE.Vector3(-80, 60, -40) : new THREE.Vector3(220, 380, 140);
     this.scene.add(new THREE.HemisphereLight(hemiTop, hemiBottom, hemiIntensity));
     const sun = new THREE.DirectionalLight(sunColor, sunIntensity);
@@ -314,7 +314,7 @@ export class DriverWorld {
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    this.camera.fov = w < h ? 68 : 54;
+    this.camera.fov = w < h ? 64 : 52;
     // Sobe o carro na tela para o painel inferior não cobri-lo.
     const lift = w < 640 ? 0.17 : h < 560 ? 0.14 : 0.05;
     this.camera.setViewOffset(w, h, 0, h * lift, w, h);
@@ -1206,16 +1206,16 @@ export class DriverWorld {
     // Câmera dinâmica: sobe e recua perto da manobra para revelar o cruzamento.
     const close = next && next.distance < 130 && next.step.kind !== "arrive" ? 1 - next.distance / 130 : 0;
     const ease = 1 - Math.exp(-safeDt * 1.8);
-    this.camHeight += (5.4 + close * 5 - this.camHeight) * ease;
-    this.camBack += (12 + close * 4 + Math.min(4, pose.speed * 0.12) - this.camBack) * ease;
+    this.camHeight += (6.2 + close * 3.2 - this.camHeight) * ease;
+    this.camBack += (14 + close * 3 + Math.min(5, pose.speed * 0.16) - this.camBack) * ease;
     if (this.dragX === null) this.yawGoal *= Math.exp(-safeDt * 1.1);
     this.yaw += (this.yawGoal - this.yaw) * (1 - Math.exp(-safeDt * 10));
     const a = heading + this.yaw;
     const fx = Math.sin(a);
     const fz = -Math.cos(a);
     if (this.cameraMode === "cockpit") {
-      this.camera.position.set(0, c.y + 1.45, 0);
-      this.camera.lookAt(fx * 30, c.y + 0.6, fz * 30);
+      this.camera.position.set(0, c.y + 1.62, 0);
+      this.camera.lookAt(fx * 36, c.y + 0.48, fz * 36);
     } else {
       const roof = c.tunnel ? Math.min(4.2, this.camHeight) : this.camHeight;
       this.camera.position.set(-fx * this.camBack, c.y + roof, -fz * this.camBack);
@@ -1358,7 +1358,7 @@ function createMaterials(route: THREE.Texture, maxAniso = 8) {
     pole: new THREE.MeshLambertMaterial({ color: 0x8c939d }),
     lamp: new THREE.MeshBasicMaterial({ color: 0xffdfab }),
     trunk: new THREE.MeshLambertMaterial({ color: 0x6b4f4a }),
-    leaf: new THREE.MeshLambertMaterial({ color: 0x2c7d62, flatShading: true }),
+    leaf: new THREE.MeshLambertMaterial({ color: 0x477b50, flatShading: false }),
     route: new THREE.MeshBasicMaterial({
       map: route,
       color: 0xffffff,
@@ -1381,7 +1381,7 @@ function createMaterials(route: THREE.Texture, maxAniso = 8) {
 
 function asphaltTexture(maxAniso: number) {
   const [canvas, ctx] = canvas2d(256, 256);
-  ctx.fillStyle = "#343942";
+  ctx.fillStyle = "#4b5053";
   ctx.fillRect(0, 0, 256, 256);
   let seed = 173;
   for (let i = 0; i < 5200; i++) {
@@ -1389,7 +1389,7 @@ function asphaltTexture(maxAniso: number) {
     const x = seed % 256;
     seed = (seed * 16807) % 2147483647;
     const y = seed % 256;
-    const alpha = 0.035 + ((seed % 100) / 100) * 0.11;
+    const alpha = 0.025 + ((seed % 100) / 100) * 0.075;
     ctx.fillStyle = i % 3 ? `rgba(210,216,225,${alpha})` : `rgba(8,10,14,${alpha * 1.5})`;
     ctx.fillRect(x, y, 1 + (seed % 2), 1 + (seed % 2));
   }
@@ -1611,11 +1611,11 @@ function buildCar() {
 
   const halo = new THREE.Mesh(
     new THREE.RingGeometry(2.75, 2.98, 48).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: C.route, transparent: true, opacity: 0.75, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: C.route, transparent: true, opacity: 0.24, depthWrite: false }),
   );
   const shade = new THREE.Mesh(
     new THREE.CircleGeometry(2.75, 40).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x141a40, transparent: true, opacity: 0.42, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0x152b3a, transparent: true, opacity: 0.18, depthWrite: false }),
   );
   shade.position.y = 0.16;
   halo.position.y = 0.17;
