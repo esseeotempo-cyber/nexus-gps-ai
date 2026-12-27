@@ -6,7 +6,7 @@ const packageFileSchema = z.object({
     try { return new URL(value).protocol === "https:"; } catch { return false; }
   }, "Pacotes precisam usar HTTPS ou um arquivo local de /catalog/."),
   sizeBytes: z.number().int().positive(),
-  sha256: z.string().regex(/^[a-f\d]{64}$/i),
+  sha256: z.string().regex(/^[a-f\\d]{64}$/i),
   format: z.string().min(1),
 });
 
@@ -16,9 +16,9 @@ const offlinePackageSchema = z.object({
   region: z.literal("Sul"),
   state: z.enum(["PR", "SC", "RS", "SUL"]),
   version: z.string().min(1),
-  status: z.enum(["available", "unavailable"]),
+  status: z.enum(["unavailable", "processing", "published", "available"]),
   sizeBytes: z.number().int().positive().nullable(),
-  sha256: z.string().regex(/^[a-f\d]{64}$/i).nullable(),
+  sha256: z.string().regex(/^[a-f\\d]{64}$/i).nullable(),
   bounds: z.tuple([z.number(), z.number(), z.number(), z.number()]),
   files: z.object({
     mapTiles: packageFileSchema.nullable(),
@@ -28,9 +28,18 @@ const offlinePackageSchema = z.object({
   changelog: z.string(),
 }).superRefine((pkg, ctx) => {
   if (pkg.status === "available") {
-    if (!pkg.sizeBytes || !pkg.sha256 || !pkg.files.searchIndex) {
-      ctx.addIssue({ code: "custom", message: "Pacote disponível precisa de tamanho, checksum e índice de busca." });
+    if (!pkg.sizeBytes || !pkg.sha256) {
+      ctx.addIssue({ code: "custom", path: ["sizeBytes"], message: "Pacote disponível precisa de tamanho total e checksum SHA-256." });
     }
+    if (!pkg.files.mapTiles) {
+      ctx.addIssue({ code: "custom", path: ["files", "mapTiles"], message: "Pacote disponível precisa de PMTiles publicados e validados." });
+    }
+    if (!pkg.files.searchIndex) {
+      ctx.addIssue({ code: "custom", path: ["files", "searchIndex"], message: "Pacote disponível precisa de índice de busca publicado e validado." });
+    }
+  }
+  if (pkg.status !== "available" && pkg.status !== "published" && pkg.files.mapTiles && !pkg.files.searchIndex) {
+    ctx.addIssue({ code: "custom", path: ["files", "searchIndex"], message: "Um pacote com mapa não pode ser publicado sem o índice de busca obrigatório." });
   }
 });
 
