@@ -130,6 +130,21 @@ export default function AccountPanel({
           <Switch label="Evitar pedágios" on={settings.avoidTolls} onChange={(avoidTolls) => set({ avoidTolls })} />
           <Switch label="Evitar rodovias" on={settings.avoidHighways} onChange={(avoidHighways) => set({ avoidHighways })} />
         </div>
+        <div className="mt-5 rounded-xl border border-edge/70 p-4">
+          <h3 className="font-bold">Calibração da velocidade GPS</h3>
+          <p className="mt-1 text-sm text-muted">Ajuste somente após comparar o GPS com o velocímetro em condições estáveis. Offset inicial de +11,5 km/h para compensar a diferença observada. Confirme em comparação segura com o velocímetro.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="speedCalibrationFactor" className="label">Fator multiplicador (0,80 a 1,20)</label>
+              <input id="speedCalibrationFactor" type="number" inputMode="decimal" min="0.8" max="1.2" step="0.01" value={settings.speedCalibrationFactor} onChange={(e) => set({ speedCalibrationFactor: Math.min(1.2, Math.max(0.8, Number(e.target.value) || 1)) })} className="field" />
+            </div>
+            <div>
+              <label htmlFor="speedCalibrationOffsetKmh" className="label">Compensação (km/h, +10 a +13)</label>
+              <input id="speedCalibrationOffsetKmh" type="number" inputMode="decimal" min="10" max="13" step="0.5" value={settings.speedCalibrationOffsetKmh} onChange={(e) => set({ speedCalibrationOffsetKmh: Math.min(13, Math.max(10, Number(e.target.value) || 11.5)) })} className="field" />
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-muted">A compensação altera apenas a velocidade exibida; não altera a posição, a progressão da rota nem os cálculos internos de movimento.</p>
+        </div>
         <div className="mt-4 max-w-md">
           <label htmlFor="lead" className="label">
             Antecedência das instruções
