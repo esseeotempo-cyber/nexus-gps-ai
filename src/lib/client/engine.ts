@@ -79,6 +79,8 @@ export class NavEngine {
   private offCount = 0;
   private rerouting = false;
   private lastFix = 0;
+  /** Último callback recebido do provedor de localização, mesmo se a precisão for insuficiente. */
+  private lastGpsCallbackAt = 0;
   private fixAt = 0;
   private fuser = new GpsFuser();
   private watch: number | null = null;
@@ -100,6 +102,7 @@ export class NavEngine {
     readonly mode: Mode,
     private readonly hooks: Hooks,
     lead: number,
+    private readonly speedCalibration: { factor: number; offsetKmh: number } = { factor: 1, offsetKmh: 0 },
   ) {
     this.path = new Path(route.coords);
     this.guidance = new Guidance(route.steps, route.curves);
@@ -188,8 +191,12 @@ export class NavEngine {
       return;
     }
     // High accuracy, but with sane maximumAge to avoid stale cache
+    this.lastGpsCallbackAt = 0;
     this.watch = navigator.geolocation.watchPosition(
-      (p) => this.onFix(p),
+      (p) => {
+        this.lastGpsCallbackAt = performance.now();
+        this.onFix(p);
+      },
       (e) =>
         this.reportGpsError(
           e.code === e.PERMISSION_DENIED
@@ -198,19 +205,28 @@ export class NavEngine {
               ? "Sinal de GPS fraco. Vá para área aberta e ative alta precisão."
               : "Sinal de GPS indisponível. Tentando de novo.",
         ),
-      { enableHighAccuracy: true, maximumAge: 800, timeout: 20000 },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
     );
     this.startListeningHeading();
-    // Fallback poll: watchPosition sometimes stalls in background; also poll getCurrentPosition every 5s
-    this.pollTimer = setTimeout(this.pollGps, 5000);
+    // Fallback sob demanda: evita consultas concorrentes enquanto watchPosition está entregando fixes.
+    this.pollTimer = setTimeout(this.pollGps, 10000);
   }
 
   private pollGps = () => {
     if (this.status === "arrived" || this.watch === null) return;
+    // watchPosition é a fonte contínua. Só consultar getCurrentPosition se ela estiver silenciosa.
+    if (performance.now() - this.lastGpsCallbackAt < 6000) {
+      this.pollTimer = setTimeout(this.pollGps, 10000);
+      return;
+    }
     navigator.geolocation.getCurrentPosition(
-      (p) => this.onFix(p),
+      (p) => {
+        this.lastGpsCallbackAt = performance.now();
+        this.onFix(p);
+      },
       (e) => {
-        if (e.code === e.PERMISSION_DENIED || !this.gpsError) {
+        // Uma falha pontual do fallback não deve derrubar um watchPosition que voltou a responder.
+        if (performance.now() - this.lastGpsCallbackAt > 12000 && (e.code === e.PERMISSION_DENIED || !this.gpsError)) {
           this.reportGpsError(
             e.code === e.PERMISSION_DENIED
               ? "Localização bloqueada. Libere o acesso nas configurações do navegador para navegar com GPS."
@@ -220,9 +236,9 @@ export class NavEngine {
           );
         }
       },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 },
     );
-    this.pollTimer = setTimeout(this.pollGps, 5000);
+    this.pollTimer = setTimeout(this.pollGps, 10000);
   };
 
   private reportGpsError(message: string) {
@@ -519,7 +535,9 @@ export class NavEngine {
       paused: this.paused,
       rate: this.rate,
       at: this.at,
-      speedKmh: Math.round(this.speed * 3.6),
+      speedKmh: this.mode === "gps" && this.speed > 0.15
+        ? Math.max(0, Math.round(this.speed * 3.6 * this.speedCalibration.factor + this.speedCalibration.offsetKmh))
+        : Math.round(this.speed * 3.6),
       accuracy: Math.round(this.accuracy),
       weakSignal: this.mode === "gps" && this.status === "active" && (this.gpsQuality === "fraca" || this.gpsQuality === "sem sinal" || this.accuracy > 32),
       offRoute: this.offCount >= 3,
