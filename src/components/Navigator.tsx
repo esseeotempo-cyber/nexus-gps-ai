@@ -30,6 +30,17 @@ const STORE = "nexus-settings";
 const NO_ROUTES: RouteOption[] = [];
 const NO_INCIDENTS: Incident[] = [];
 
+function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+  const earthRadiusM = 6_371_000;
+  const deltaLat = toRadians(lat2 - lat1);
+  const deltaLng = toRadians(lng2 - lng1);
+  const a =
+    Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(deltaLng / 2) ** 2;
+  return 2 * earthRadiusM * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 export type InitialTrip = {
   origin: PlaceHit | null;
   destination: PlaceHit | null;
@@ -70,8 +81,10 @@ export default function Navigator({
   const [routeKey, setRouteKey] = useState(0);
   const [nav, setNav] = useState<NavState | null>(null);
   const [speedCameras, setSpeedCameras] = useState<SpeedCamera[]>([]);
+  const [freeGps, setFreeGps] = useState<{ lat: number; lng: number; speedMps: number } | null>(null);
   const [voiceOptions, setVoiceOptions] = useState<{ name: string; lang: string }[]>([]);
   const radarAlerts = useRef(new Set<string>());
+  const lastFreeRadarFetch = useRef(0);
   const [follow, setFollow] = useState(true);
   const [camera, setCamera] = useState<CameraMode>("chase");
   const [copilot, setCopilot] = useState(false);
@@ -122,28 +135,48 @@ export default function Navigator({
   useEffect(() => { voice.current?.select(settings.voiceName); }, [settings.voiceName]);
   useEffect(() => { radarAlerts.current.clear(); }, [routeKey]);
 
-  // Alertas de radar independentes do motor: distância pela progressão GPS na rota.
+  // GPS e consulta de radares próximos também funcionam sem uma rota ativa.
   useEffect(() => {
-    if (!navigating || !nav || nav.mode !== "gps" || nav.status !== "active" || nav.gpsStale) return;
+    if (navigating || !("geolocation" in navigator)) return;
+    let alive = true;
+    const watch = navigator.geolocation.watchPosition((p) => {
+      if (!alive) return;
+      setFreeGps({ lat: p.coords.latitude, lng: p.coords.longitude, speedMps: p.coords.speed !== null && Number.isFinite(p.coords.speed) ? Math.max(0, p.coords.speed) : 0 });
+      const now = Date.now();
+      if (now - lastFreeRadarFetch.current < 30000) return;
+      lastFreeRadarFetch.current = now;
+      void api<SpeedCamera[]>("/api/speed-cameras?lat=" + p.coords.latitude + "&lng=" + p.coords.longitude)
+        .then((items) => { if (alive) setSpeedCameras(items); })
+        .catch(() => { if (alive) setToast("Não foi possível atualizar os radares próximos."); });
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 1500, timeout: 15000 });
+    return () => { alive = false; navigator.geolocation.clearWatch(watch); };
+  }, [navigating]);
+
+  // Alertas de radar independentes do motor: rota ativa ou localização GPS livre.
+  useEffect(() => {
+    if (navigating && (!nav || nav.mode !== "gps" || nav.status !== "active" || nav.gpsStale)) return;
+    if (!navigating && !freeGps) return;
+    const currentSpeedKmh = navigating ? nav!.speedKmh : Math.round(freeGps!.speedMps * 3.6 * settings.speedCalibrationFactor + (freeGps!.speedMps > 0.15 ? settings.speedCalibrationOffsetKmh : 0));
     for (const radar of speedCameras) {
-      const distance = radar.at - nav.at;
+      const distance = navigating ? radar.at - nav!.at : distanceMeters(freeGps!.lat, freeGps!.lng, radar.lat, radar.lng);
       if (distance < 0 || distance > 1000) continue;
       for (const threshold of [1000, 500, 200]) {
-        const key = `${radar.id}:${threshold}`;
+        const key = radar.id + ":" + threshold;
         if (distance <= threshold && !radarAlerts.current.has(key)) {
           radarAlerts.current.add(key);
-          voice.current?.say(threshold === 1000 ? `Radar a um quilômetro.` : threshold === 500 ? `Radar a quinhentos metros.` : `Radar a duzentos metros.`, "info");
+          const message = threshold === 1000 ? "Radar a um quilômetro." : threshold === 500 ? "Radar a quinhentos metros." : "Radar a duzentos metros.";
+          voice.current?.say(message, "guide");
           break;
         }
       }
       const limit = radar.maxspeed ? Number.parseInt(radar.maxspeed, 10) : NaN;
-      const overspeedKey = `${radar.id}:overspeed`;
-      if (Number.isFinite(limit) && limit > 0 && distance <= 300 && nav.speedKmh > limit + 3 && !radarAlerts.current.has(overspeedKey)) {
+      const overspeedKey = radar.id + ":overspeed";
+      if (Number.isFinite(limit) && limit > 0 && distance <= 300 && currentSpeedKmh > limit + 3 && !radarAlerts.current.has(overspeedKey)) {
         radarAlerts.current.add(overspeedKey);
-        voice.current?.say(`Atenção. Você está acima do limite de ${limit} quilômetros por hora. Reduza a velocidade.`, "guide");
+        voice.current?.say("Atenção. Você está acima do limite de " + limit + " quilômetros por hora. Reduza a velocidade.", "guide");
       }
     }
-  }, [navigating, nav, speedCameras]);
+  }, [navigating, nav, freeGps, speedCameras, settings.speedCalibrationFactor, settings.speedCalibrationOffsetKmh]);
   useEffect(() => engine.current?.setLead(lead), [lead, routeKey]);
 
   const update = useCallback(
@@ -177,6 +210,10 @@ export default function Navigator({
     const id = ++request.current;
     setLoading(true);
     setError("");
+    setResult(null);
+    setActiveId(null);
+    setPois([]);
+    setPoiCategory(null);
     try {
       const r = await api<RoutesResponse>("/api/routes", {
         body: {
@@ -186,7 +223,15 @@ export default function Navigator({
           profile: settings.profile,
         },
       });
-      if (id === request.current) applyResult(r);
+      if (id === request.current) {
+        if (r.routes.length === 0) {
+          setResult(null);
+          setActiveId(null);
+          setError("Não foi possível encontrar uma rota para este trajeto. Confira os pontos e tente novamente.");
+        } else {
+          applyResult(r);
+        }
+      }
     } catch (err) {
       if (id === request.current) {
         setResult(null);
@@ -330,6 +375,7 @@ export default function Navigator({
           onGpsError: (m) => setToast(m),
         },
         1,
+        { factor: settings.speedCalibrationFactor, offsetKmh: settings.speedCalibrationOffsetKmh },
       );
       if (previous) e.inherit(previous);
       engine.current = e;
@@ -338,7 +384,7 @@ export default function Navigator({
       setFollow(true);
       e.start();
     },
-    [],
+    [settings.speedCalibrationFactor, settings.speedCalibrationOffsetKmh],
   );
 
   /** Pontos que ainda faltam a partir da posição atual. */
