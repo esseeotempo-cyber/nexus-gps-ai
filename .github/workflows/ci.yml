@@ -41,3 +41,18 @@ jobs:
 
       - name: Compilar aplicação Next.js
         run: npm run build
+
+      - name: Testar healthcheck HTTP
+        shell: bash
+        run: |
+          npm run start > /tmp/nexus-next-start.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error http://127.0.0.1:3000/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "O endpoint /health não respondeu com sucesso."
+          exit 1
