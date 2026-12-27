@@ -100,6 +100,7 @@ export class NavEngine {
     readonly mode: Mode,
     private readonly hooks: Hooks,
     lead: number,
+    private readonly speedCalibration: { factor: number; offsetKmh: number } = { factor: 1, offsetKmh: 0 },
   ) {
     this.path = new Path(route.coords);
     this.guidance = new Guidance(route.steps, route.curves);
@@ -519,7 +520,9 @@ export class NavEngine {
       paused: this.paused,
       rate: this.rate,
       at: this.at,
-      speedKmh: Math.round(this.speed * 3.6),
+      speedKmh: this.mode === "gps" && this.speed > 0.15
+        ? Math.max(0, Math.round(this.speed * 3.6 * this.speedCalibration.factor + this.speedCalibration.offsetKmh))
+        : Math.round(this.speed * 3.6),
       accuracy: Math.round(this.accuracy),
       weakSignal: this.mode === "gps" && this.status === "active" && (this.gpsQuality === "fraca" || this.gpsQuality === "sem sinal" || this.accuracy > 32),
       offRoute: this.offCount >= 3,

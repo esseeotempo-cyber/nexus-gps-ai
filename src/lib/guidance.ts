@@ -179,6 +179,12 @@ export class Guidance {
     }
 
     const t = thresholds(speed, input.lead, input.accuracy);
+    // Rotatórias exigem preparação mais cedo: aumentar a antecedência dos três estágios.
+    if (step.kind === "roundabout") {
+      t.near *= 1.2;
+      t.mid *= 1.35;
+      t.far *= 1.5;
+    }
     const stage: Stage = dist <= t.near ? 3 : dist <= t.mid ? 2 : dist <= t.far ? 1 : 0;
     if (stage > this.stage) {
       this.stage = stage;

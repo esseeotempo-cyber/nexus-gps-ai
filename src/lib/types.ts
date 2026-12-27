@@ -89,6 +89,7 @@ export type SpeedCamera = {
   name: string;
   maxspeed: string | null;
   at: number;
+  distanceM?: number;
 };
 
 export type TrafficStatus = { live: boolean; sources: string[]; failed: string[] };
