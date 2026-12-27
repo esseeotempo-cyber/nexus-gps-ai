@@ -28,11 +28,11 @@
     },
     {
       "id": "br-sc",
-      "name": "Santa Catarina · amostra OSM de busca",
+      "name": "Santa Catarina · índice demonstrativo de busca",
       "region": "Sul",
       "state": "SC",
       "version": "2026.12.26-demo.1",
-      "status": "available",
+      "status": "unavailable",
       "sizeBytes": 2695,
       "sha256": "cb831f53773849fd3649eff4c923475f6156937ad7736c627bb44a7c7ead67cc",
       "bounds": [
@@ -51,7 +51,7 @@
         },
         "routingGraph": null
       },
-      "changelog": "Índice demonstrativo leve de municípios e bairros de Santa Catarina, com atribuição OSM. Inclui busca offline; tiles e roteamento completos ainda não foram publicados."
+      "changelog": "Amostra demonstrativa de busca; não representa mapa vetorial completo nem roteamento offline. O pacote permanece indisponível para instalação integral até a publicação e validação dos assets obrigatórios."
     },
     {
       "id": "br-rs",
