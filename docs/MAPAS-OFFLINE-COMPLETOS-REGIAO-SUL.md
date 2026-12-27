@@ -145,3 +145,19 @@ Usar dados OpenStreetMap e cumprir ODbL 1.0, incluindo atribuição visível “
 - Não usar URLs de exemplo em produção.
 - Não declarar roteamento offline completo enquanto não houver motor funcional.
 - Tráfego ao vivo, busca remota e serviços externos continuam dependentes de internet.
+
+
+## 12. Disponibilidade real dos extratos Geofabrik
+
+A página pública do Geofabrik para o Brasil lista o extrato nacional e sub-regiões macro, incluindo **Sul**; ela não lista extratos PBF independentes para Paraná, Santa Catarina e Rio Grande do Sul. Portanto, o pipeline não deve presumir URLs estaduais Geofabrik nem inventá-las.
+
+Estratégia de geração:
+1. Obter o PBF agregado `Sul` diretamente da página oficial Geofabrik e registrar a URL efetivamente resolvida, o cabeçalho HTTP, a data de atualização publicada e o checksum de origem.
+2. Usar o PBF `Sul` como fonte única coerente para o pacote agregado, evitando diferenças de timestamp entre estados.
+3. Gerar PR, SC e RS a partir desse mesmo PBF com polígonos estaduais oficiais do IBGE, versionando no pipeline somente a referência, a data e os checksums dos polígonos — não os binários OSM.
+4. Usar extração com estratégia de completude topológica (referências de nós/ways/relations e margem de fronteira validada); rejeitar saídas com vias truncadas, relações incompletas ou perda de conectividade junto às divisas.
+5. Se os polígonos oficiais ou a extração topológica falharem, manter os pacotes estaduais como `unavailable`; não substituir silenciosamente por bounding boxes.
+
+A página de download do Geofabrik informa a disponibilidade do PBF `sul-latest.osm.pbf` e descreve a licença ODbL 1.0. O tamanho exibido nessa página é apenas informativo e nunca deve ser copiado para o manifesto: o pipeline calcula o tamanho e o SHA-256 do arquivo efetivamente gerado e publicado.
+
+Essa decisão evita três PBFs estaduais com datas diferentes e permite construir o pacote Sul com uma única origem temporal. Os pacotes estaduais continuam sendo produtos derivados distintos e precisam passar por validação independente.
