@@ -435,14 +435,14 @@ export default function Navigator({
     const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `trail-${Date.now()}`;
     const name = `Trilha ${new Date().toLocaleString("pt-BR")}`;
     try {
-      await saveTrack({ id, name, createdAt: now, updatedAt: now, points, gpx: trailRecorder.current.toGpx(name) });
+      await saveTrack({ id, name, createdAt: now, updatedAt: now, points, gpx: createGpx(name, points, trailWaypoints) });
       setTrailItems(await listTracks());
       setTrailStats(trailRecorder.current.getStats());
       notify("Trilha salva no armazenamento deste aparelho.");
     } catch (error) {
       notify(error instanceof Error ? error.message : "Não foi possível salvar a trilha.");
     }
-  }, [notify]);
+  }, [notify, trailWaypoints]);
 
   const toggleTrailRecording = useCallback(() => {
     if (trailRecordingRef.current) {
