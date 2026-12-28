@@ -19,6 +19,7 @@ export function compassReading(event: DeviceOrientationEvent): CompassReading | 
   return { headingDegrees: normalizeHeading(360 - event.alpha + screenAngle), accuracyDegrees: null, source: "device-orientation" };
 }
 export async function requestCompassPermission(): Promise<"granted" | "not-required" | "denied"> {
+  if (typeof DeviceOrientationEvent === "undefined") return "denied";
   const permissionApi = DeviceOrientationEvent as typeof DeviceOrientationEvent & { requestPermission?: () => Promise<"granted" | "denied"> };
   if (typeof permissionApi.requestPermission !== "function") return "not-required";
   try { return await permissionApi.requestPermission(); } catch { return "denied"; }
