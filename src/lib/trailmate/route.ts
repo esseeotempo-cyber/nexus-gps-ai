@@ -30,7 +30,7 @@ export function matchPositionToTrack(position: Pick<TrailPoint, "lat" | "lon">, 
 export function isOffTrack(match: TrackMatch | null, thresholdM = 50): boolean {
   return !match || !Number.isFinite(match.crossTrackM) || match.crossTrackM > thresholdM;
 }
-export function findRejoinPoint(position: Pick<TrailPoint, "lat" | "lon">, track: TrailPoint[], currentProgressM: number, thresholdM = 50): TrackMatch | null {
+export function findRejoinPoint(position: Pick<TrailPoint, "lat" | "lon">, track: TrailPoint[], currentProgressM: number, maxRejoinDistanceM = 5_000): TrackMatch | null {
   const match = matchPositionToTrack(position, track, currentProgressM, 15_000);
-  return match && match.crossTrackM <= thresholdM ? match : null;
+  return match && match.crossTrackM <= maxRejoinDistanceM ? match : null;
 }
