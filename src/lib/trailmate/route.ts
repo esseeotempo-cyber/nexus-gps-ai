@@ -7,7 +7,10 @@ import { distanceMeters } from "./geo";
 import type { TrailPoint } from "./types";
 export type TrackMatch = { segmentIndex: number; progressM: number; crossTrackM: number; snapped: TrailPoint };
 export function matchPositionToTrack(position: Pick<TrailPoint, "lat" | "lon">, track: TrailPoint[], fromProgressM = 0, searchAheadM = 5000): TrackMatch | null {
-  if (track.length < 2) return null;
+  const valid = (point: Pick<TrailPoint, "lat" | "lon">) => Number.isFinite(point.lat) && point.lat >= -90 && point.lat <= 90
+    && Number.isFinite(point.lon) && point.lon >= -180 && point.lon <= 180;
+  if (!valid(position) || track.length < 2 || !Number.isFinite(fromProgressM) || !Number.isFinite(searchAheadM)
+    || searchAheadM < 0 || track.some((point) => !valid(point))) return null;
   const cumulative = [0];
   for (let i = 1; i < track.length; i++) cumulative[i] = cumulative[i - 1] + distanceMeters(track[i - 1], track[i]);
   let best: TrackMatch | null = null;
