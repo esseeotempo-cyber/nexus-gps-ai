@@ -175,7 +175,7 @@ async function run() {
   const uiPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const errors = [];
   uiPage.on("pageerror", (error) => errors.push(String(error)));
-  await uiPage.goto(appUrl + "/nexus", { waitUntil: "domcontentloaded", timeout: 60000 });
+  await uiPage.goto(appUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
   const panel = uiPage.locator('section[aria-label="Trail Mate"]');
   await panel.waitFor({ state: "visible", timeout: 30000 });
   await panel.locator('select[aria-label="Perfil de gravação da trilha"]').selectOption("bike");
@@ -187,7 +187,7 @@ async function run() {
   await uiPage.getByText(/GPX importado: 2 pontos de trilha e 1 waypoints/).waitFor({ state: "visible", timeout: 15000 });
   await panel.getByText("Waypoint CI").waitFor({ state: "visible", timeout: 10000 });
   if (errors.length) fail("Erros JavaScript na interface: " + errors.join(" | "));
-  log("PASS Interface /nexus: painel, perfil de gravação e importação GPX com waypoint");
+  log("PASS Interface principal: painel, perfil de gravação e importação GPX com waypoint");
   await uiPage.close();
 }
 
