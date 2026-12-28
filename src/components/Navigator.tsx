@@ -14,7 +14,7 @@ import GpsStatus from "./GpsStatus";
 import { roadName } from "@/lib/guidance";
 import { DEFAULT_SETTINGS, normalizeSettings, VIEW_MODES, type Settings, type ViewMode } from "@/lib/settings";
 import type { CopilotAction, Incident, IncidentType, LngLat, PlaceHit, Poi, PoiCategory, RouteOption, RoutesResponse, SpeedCamera, TrafficStatus } from "@/lib/types";
-import { TrailRecorder, calculateTrailStats, createGpx, parseGpx, readWaypoints, saveWaypoint, deleteWaypoint, requestCompassPermission, compassReading, saveTrack, listTracks, getTrack, type TrailStats, type TrailWaypoint, type TrackSummary } from "@/lib/trailmate";
+import { TrailRecorder, calculateTrailStats, createGpx, parseGpx, readWaypoints, saveWaypoint, deleteWaypoint, requestCompassPermission, compassReading, saveTrack, listTracks, getTrack, type TrailStats, type TrailWaypoint, type TrackSummary, type LoggerProfileName } from "@/lib/trailmate";
 import AppNav from "./AppNav";
 import CopilotPanel, { type Message } from "./CopilotPanel";
 import Dialog from "./Dialog";
@@ -77,6 +77,7 @@ export default function Navigator({
   const trailRecordingRef = useRef(false);
   const lastTrailStatsAt = useRef(0);
   const [trailRecording, setTrailRecording] = useState(false);
+  const [trailProfile, setTrailProfile] = useState<LoggerProfileName>("car");
   const [trailStats, setTrailStats] = useState<TrailStats | null>(null);
   const [trailItems, setTrailItems] = useState<TrackSummary[]>([]);
   const [trailWaypoints, setTrailWaypoints] = useState<TrailWaypoint[]>([]);
@@ -452,13 +453,14 @@ export default function Navigator({
       notify("Inicie uma navegação ou simulação antes de gravar uma trilha.");
       return;
     }
+    trailRecorder.current = new TrailRecorder(trailProfile);
     trailRecorder.current.start();
     trailRecordingRef.current = true;
     lastTrailStatsAt.current = 0;
     setTrailStats(null);
     setTrailRecording(true);
     notify("Gravação de trilha iniciada.");
-  }, [finishTrailRecording, notify]);
+  }, [finishTrailRecording, notify, trailProfile]);
 
   const importGpxFile = useCallback(async (file: File) => {
     try {
@@ -954,6 +956,8 @@ export default function Navigator({
         onRetry={plan}
         navigating={navigating}
         trailRecording={trailRecording}
+        trailProfile={trailProfile}
+        onTrailProfile={setTrailProfile}
         trailStats={trailStats}
         trailItems={trailItems}
         waypoints={trailWaypoints}
