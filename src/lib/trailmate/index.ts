@@ -8,3 +8,7 @@ export * from "./gpx";
 export * from "./recorder";
 export * from "./route";
 export * from "./waypoints";
+
+export * from "./loggerProfiles";
+export * from "./trackStore";
+export * from "./compass";
