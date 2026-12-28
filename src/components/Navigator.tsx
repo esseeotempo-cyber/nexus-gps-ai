@@ -485,19 +485,17 @@ export default function Navigator({
   const exportLastGpx = useCallback(async () => {
     try {
       const points = trailRecorder.current.getTrack();
-      let xml = points.length >= 2 ? createGpx("Trilha NEXUS", points, trailWaypoints) : "";
-      if (!xml) {
-        const summaries = await listTracks();
-        const latest = summaries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-        if (latest) xml = (await getTrack(latest.id))?.gpx ?? "";
-      }
+      const summaries = await listTracks();
+      const latest = summaries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+      let xml = latest ? (await getTrack(latest.id))?.gpx ?? "" : "";
+      if (!xml && points.length >= 2) xml = createGpx("Trilha NEXUS", points, trailWaypoints);
       if (!xml) { notify("Nenhuma trilha disponível para exportar."); return; }
       const url = URL.createObjectURL(new Blob([xml], { type: "application/gpx+xml;charset=utf-8" }));
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = "trilha-nexus.gpx";
       anchor.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       notify(error instanceof Error ? error.message : "Falha ao exportar GPX.");
     }
@@ -505,6 +503,7 @@ export default function Navigator({
 
   const saveCurrentWaypoint = useCallback(() => {
     const pose = engine.current?.pose;
+    if (!pose && origin.id === "default") { notify("Defina sua localização antes de salvar um waypoint."); return; }
     const lat = pose?.lat ?? origin.lat, lon = pose?.lng ?? origin.lng;
     try {
       const waypoint = saveWaypoint(window.localStorage, {
@@ -809,6 +808,9 @@ export default function Navigator({
                     </button>
                     <button type="button" className="hud-btn" aria-label="Comparar com fotos reais" aria-pressed={street} onClick={() => setStreet((v) => !v)}>
                       <Camera className="size-5" aria-hidden />
+                    </button>
+                    <button type="button" className="hud-btn" aria-label={trailRecording ? "Parar e salvar gravação de trilha" : "Iniciar gravação de trilha"} aria-pressed={trailRecording} onClick={toggleTrailRecording}>
+                      <span className={`text-xs font-extrabold ${trailRecording ? "text-danger" : ""}`}>{trailRecording ? "REC ●" : "REC"}</span>
                     </button>
                     <button type="button" className="hud-btn" aria-label="Registrar alerta" onClick={() => setDialog("report")}>
                       <AlertTriangle className="size-5" aria-hidden />
