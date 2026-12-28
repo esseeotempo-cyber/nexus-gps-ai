@@ -22,7 +22,7 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 function transact<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore, setResult: (value: T) => void, reject: (reason?: unknown) => void) => void): Promise<T> {
   return openDatabase().then((db) => new Promise<T>((resolve, reject) => {
-    let result: T;
+    let result: T | undefined;
     let hasResult = false;
     let settled = false;
     const tx = db.transaction(STORE_NAME, mode);
@@ -42,7 +42,7 @@ function transact<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore, s
       if (settled) return;
       settled = true;
       db.close();
-      if (hasResult) resolve(result);
+      if (hasResult) resolve(result as T);
       else reject(new Error("A operação de trilhas terminou sem resultado."));
     };
     tx.onerror = () => fail(tx.error ?? new Error("Falha na operação de trilhas."));
