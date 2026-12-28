@@ -44,14 +44,18 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
 
-      - name: Validar configuração do R2
+      - name: Detectar configuração opcional do R2
+        id: r2
         shell: bash
         run: |
           set -euo pipefail
+          configured=true
           for key in CDN_ENDPOINT CDN_BUCKET CDN_PUBLIC_BASE_URL AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
-            if [ -z "${!key:-}" ]; then echo "::error::Secret/variável obrigatória ausente: $key"; exit 1; fi
+            if [ -z "${!key:-}" ]; then configured=false; fi
           done
-          [[ "$CDN_PUBLIC_BASE_URL" == https://* ]] || { echo "::error::CDN_PUBLIC_BASE_URL precisa usar HTTPS"; exit 1; }
+          if [[ "$CDN_PUBLIC_BASE_URL" != https://* ]]; then configured=false; fi
+          echo "configured=$configured" >> "$GITHUB_OUTPUT"
+          if [ "$configured" = true ]; then echo "R2 configurado: publicação será habilitada."; else echo "R2 não configurado: o pacote será gerado como artifact, sem publicação externa."; fi
 
       - name: Instalar ferramentas geográficas
         shell: bash
@@ -72,6 +76,7 @@ jobs:
         run: python3 scripts/processar_mapas_sul.py build
 
       - name: Configurar CORS de leitura pública no R2
+        if: steps.r2.outputs.configured == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -97,6 +102,7 @@ jobs:
             --data-binary @/tmp/r2-cors.json
 
       - name: Enviar assets para staging no R2
+        if: steps.r2.outputs.configured == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -105,6 +111,7 @@ jobs:
           aws s3 cp dist/br-sul/search.sqlite "s3://$CDN_BUCKET/nexus/osm/$VERSION/br-sul/search.sqlite" --endpoint-url "$CDN_ENDPOINT" --content-type application/vnd.sqlite3
 
       - name: Validar download público, tamanho, SHA-256 e Range
+        if: steps.r2.outputs.configured == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -129,6 +136,7 @@ jobs:
           PY
 
       - name: Atualizar manifesto com metadados verificados
+        if: steps.r2.outputs.configured == 'true'
         run: python3 scripts/processar_mapas_sul.py manifest
 
       - name: Validar TypeScript, ESLint e build
@@ -139,6 +147,7 @@ jobs:
           npm run build
 
       - name: Commit do manifesto atualizado na branch
+        if: steps.r2.outputs.configured == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -159,7 +168,7 @@ jobs:
           name: relatorio-mapas-sul
           path: |
             dist/report.json
-            dist/br-sul/*.sha256
+            dist/br-sul/*
             dist/osm-version.txt
           if-no-files-found: warn
           retention-days: 30
