@@ -10,6 +10,7 @@ import type { Camera as CameraMode } from "@/lib/client/world";
 import { encodePolyline, Path } from "@/lib/geo";
 import { fmtDistance, fmtTime, INCIDENT_LABELS } from "@/lib/format";
 import { buildFusionSources } from "./FusionBadge";
+import { shouldMonitorRadarAlerts } from "@/lib/client/radarAlerts";
 import GpsStatus from "./GpsStatus";
 import { roadName } from "@/lib/guidance";
 import { DEFAULT_SETTINGS, normalizeSettings, VIEW_MODES, type Settings, type ViewMode } from "@/lib/settings";
@@ -153,7 +154,7 @@ export default function Navigator({
 
   // Alertas de radar independentes do motor: distância pela progressão GPS na rota.
   useEffect(() => {
-    if (!navigating || !nav || nav.mode !== "gps" || nav.status !== "active" || nav.gpsStale) return;
+    if (!navigating || !shouldMonitorRadarAlerts(nav)) return;
     for (const radar of speedCameras) {
       const distance = radar.at - nav.at;
       if (distance < 0 || distance > 1000) continue;
