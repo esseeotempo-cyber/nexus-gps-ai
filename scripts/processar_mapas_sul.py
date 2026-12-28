@@ -7,6 +7,7 @@ import pathlib
 import subprocess
 import sys
 import urllib.request
+import ijson
 from datetime import datetime, timezone
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -62,8 +63,7 @@ def build():
     db.execute("CREATE VIRTUAL TABLE places_fts USING fts5(name, category, content='places', content_rowid='rowid', tokenize='unicode61 remove_diacritics 2')")
     count = 0
     with geojson.open(encoding="utf-8") as stream:
-        data = json.load(stream)
-    for feature in data.get("features", []):
+      for feature in ijson.items(stream, "features.item"):
         props = feature.get("properties") or {}
         name = props.get("name") or props.get("name:pt")
         geom = feature.get("geometry") or {}
@@ -117,13 +117,13 @@ def manifest():
     package = next(item for item in data["packages"] if item["id"] == "br-sul")
     combined = hashlib.sha256((files["mapTiles"]["sha256"] + files["searchIndex"]["sha256"]).encode()).hexdigest()
     package.update({
-        "name": "Região Sul (PR, SC e RS) — mapas e busca offline",
-        "version": version, "status": "available",
+        "name": "Região Sul (PR, SC e RS) — pacote em validação",
+        "version": version, "status": "unavailable",
         "sizeBytes": sum(item["sizeBytes"] for item in files.values()),
         "sha256": combined, "files": {
             "mapTiles": files["mapTiles"], "searchIndex": files["searchIndex"], "routingGraph": None
         },
-        "changelog": "PMTiles e índice SQLite/FTS5 publicados e verificados no Cloudflare R2. Roteamento offline não incluído: motor compatível ainda não integrado."
+        "changelog": "Arquivos PMTiles e índice SQLite/FTS5 enviados e verificados no CDN. Instalação permanece bloqueada até a integração do leitor PMTiles no MapLibre, do índice no app e do roteamento offline; não declarar navegação offline pronta."
     })
     data["catalogVersion"] = version
     data["updatedAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
