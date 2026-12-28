@@ -133,8 +133,13 @@ export default function Navigator({
   useEffect(() => { voice.current?.select(settings.voiceName); }, [settings.voiceName]);
   useEffect(() => { radarAlerts.current.clear(); }, [routeKey]);
   useEffect(() => {
-    void listTracks().then(setTrailItems).catch(() => {});
-    try { setTrailWaypoints(readWaypoints(window.localStorage)); } catch { /* armazenamento indisponível */ }
+    let active = true;
+    void listTracks().then((items) => { if (active) setTrailItems(items); }).catch(() => {});
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      try { setTrailWaypoints(readWaypoints(window.localStorage)); } catch { /* armazenamento indisponível */ }
+    });
+    return () => { active = false; };
   }, []);
   useEffect(() => {
     if (!compassEnabled) return;
@@ -517,7 +522,7 @@ export default function Navigator({
     } catch (error) {
       notify(error instanceof Error ? error.message : "Não foi possível salvar o waypoint.");
     }
-  }, [origin.lat, origin.lng, trailWaypoints.length, notify]);
+  }, [origin.id, origin.lat, origin.lng, trailWaypoints.length, notify]);
 
   const removeTrailWaypoint = useCallback((id: string) => {
     try {
