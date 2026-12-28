@@ -1,12 +1,13 @@
 "use client";
 
-import { AlertTriangle, CalendarDays, Download, Map, MapPin, User } from "lucide-react";
+import { AlertTriangle, CalendarDays, Download, Map, MapPin, Search, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const ITEMS = [
   { href: "/", label: "Mapa", Icon: Map },
   { href: "/lugares", label: "Lugares", Icon: MapPin },
+  { href: "/google-maps", label: "Google Maps", Icon: Search },
   { href: "/viagens", label: "Viagens", Icon: CalendarDays },
   { href: "/alertas", label: "Alertas", Icon: AlertTriangle },
   { href: "/mapas-offline", label: "Mapas Offline", Icon: Download },
