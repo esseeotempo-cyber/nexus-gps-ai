@@ -466,7 +466,7 @@ export default function Navigator({
       const parsed = parseGpx(xml);
       const now = new Date().toISOString();
       const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `gpx-${Date.now()}`;
-      await saveTrack({ id, name: parsed.name || file.name.replace(/\\.gpx$/i, ""), createdAt: now, updatedAt: now, points: parsed.points, gpx: xml });
+      await saveTrack({ id, name: parsed.name || file.name.replace(/\.gpx$/i, ""), createdAt: now, updatedAt: now, points: parsed.points, gpx: xml });
       for (const point of parsed.waypoints) {
         saveWaypoint(window.localStorage, {
           lat: point.lat, lon: point.lon, elevationM: point.elevationM, name: point.name,
@@ -484,7 +484,7 @@ export default function Navigator({
 
   const exportLastGpx = useCallback(async () => {
     try {
-      let points = trailRecorder.current.getTrack();
+      const points = trailRecorder.current.getTrack();
       let xml = points.length >= 2 ? trailRecorder.current.toGpx("Trilha NEXUS") : "";
       if (!xml) {
         const summaries = await listTracks();
