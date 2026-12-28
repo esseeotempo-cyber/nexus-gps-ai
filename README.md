@@ -68,6 +68,10 @@ Os pacotes PR, SC e RS ainda aparecem como indisponíveis até o Painel NEXUS pu
 
 Todos os dados baixáveis devem vir de OpenStreetMap e manter a atribuição `© OpenStreetMap contributors` e os termos ODbL. Google Maps e Waze são somente links externos de abertura quando há internet. Neste estágio, o catálogo/PWA instala os assets e habilita busca local OSM; navegação por grafo sem conexão ainda depende da implementação e publicação de um motor de roteamento compatível. Planejamento online, clima e tráfego ao vivo também precisam de conexão.
 
+## Google Maps Scraper Kit (serviço isolado)
+
+O NEXUS inclui o [Google Maps Scraper Kit](https://github.com/Mahanaicoach/google-maps-scraper-kit) como submódulo independente em `integrations/google-maps-scraper-kit`. Ele é uma ferramenta de pesquisa de estabelecimentos e enriquecimento de contatos, não um provedor de mapas/rotas. Para inicializar o código após clonar o NEXUS, execute `git submodule update --init --recursive`. O motor Python/Chrome permanece separado do Next.js e não é iniciado automaticamente. A integração da interface e da API autenticada ainda está pendente. Consulte [docs/INTEGRACAO-GOOGLE-MAPS-SCRAPER.md](docs/INTEGRACAO-GOOGLE-MAPS-SCRAPER.md) para inicialização, arquitetura, limites de segurança, LGPD e licença AGPL-3.0 do commit fixado.
+
 ## Fuel AI
 
 A API de veículos e abastecimentos exige autenticação. A previsão de autonomia usa consumo observado e só calcula margem de combustível quando há um valor de combustível disponível informado. O sistema não presume que o GPS consiga ler o nível do tanque. Não há integração OBD-II implementada nesta fase.
@@ -92,8 +96,9 @@ Consulte `AUDITORIA-E-FASE1-FUEL-AI.md` para limitações e critérios da primei
 
 - `AUDITORIA-E-FASE1-FUEL-AI.md` — auditoria, escopo e limitações da Fuel AI.
 - `CONSOLIDADO-FUEL-WORLD-PWA.md` — registro das alterações consolidadas.
+- `docs/INTEGRACAO-GOOGLE-MAPS-SCRAPER.md` — inclusão isolada do scraper, arquitetura, operação, LGPD e licença.
 - `drizzle/0001_nexus_fuel_ai.sql` — migration aditiva de veículos e abastecimentos.
 
 ## Licença
 
-Nenhuma licença open source foi concedida. Todos os direitos permanecem reservados pelo titular do projeto.
+Nenhuma licença open source foi concedida. Todos os direitos permanecem reservados pelo titular do projeto. O submódulo Google Maps Scraper Kit é um componente independente sob AGPL-3.0, com licença e avisos preservados em seu próprio diretório.
