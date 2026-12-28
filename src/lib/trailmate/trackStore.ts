@@ -20,13 +20,33 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onerror = () => reject(request.error ?? new Error("Falha ao abrir o banco de trilhas."));
   });
 }
-function transact<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore, resolve: (value: T) => void, reject: (reason?: unknown) => void) => void): Promise<T> {
+function transact<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore, setResult: (value: T) => void, reject: (reason?: unknown) => void) => void): Promise<T> {
   return openDatabase().then((db) => new Promise<T>((resolve, reject) => {
+    let result: T;
+    let hasResult = false;
+    let settled = false;
     const tx = db.transaction(STORE_NAME, mode);
-    action(tx.objectStore(STORE_NAME), resolve, reject);
-    tx.oncomplete = () => db.close();
-    tx.onerror = () => { db.close(); reject(tx.error ?? new Error("Falha na operação de trilhas.")); };
-    tx.onabort = () => { db.close(); reject(tx.error ?? new Error("Operação de trilhas cancelada.")); };
+    const fail = (reason: unknown) => {
+      if (settled) return;
+      settled = true;
+      db.close();
+      reject(reason);
+    };
+    try {
+      action(tx.objectStore(STORE_NAME), (value) => { result = value; hasResult = true; }, fail);
+    } catch (error) {
+      try { tx.abort(); } catch { /* transação já encerrada */ }
+      fail(error);
+    }
+    tx.oncomplete = () => {
+      if (settled) return;
+      settled = true;
+      db.close();
+      if (hasResult) resolve(result);
+      else reject(new Error("A operação de trilhas terminou sem resultado."));
+    };
+    tx.onerror = () => fail(tx.error ?? new Error("Falha na operação de trilhas."));
+    tx.onabort = () => fail(tx.error ?? new Error("Operação de trilhas cancelada."));
   }));
 }
 export function saveTrack(track: StoredTrack): Promise<void> {
