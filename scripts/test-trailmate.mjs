@@ -185,7 +185,13 @@ async function run() {
   const gpx = '<?xml version="1.0"?><gpx version="1.1" creator="CI" xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="-28.68" lon="-49.37"><name>Waypoint CI</name></wpt><trk><name>Trilha CI</name><trkseg><trkpt lat="-28.68" lon="-49.37"/><trkpt lat="-28.679" lon="-49.37"/></trkseg></trk></gpx>';
   await panel.locator('input[type="file"]').setInputFiles({ name: "trailmate-ci.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(gpx) });
   await uiPage.getByText(/GPX importado: 2 pontos de trilha e 1 waypoints/).waitFor({ state: "visible", timeout: 15000 });
-  await panel.getByText("Waypoint CI").waitFor({ state: "visible", timeout: 10000 });
+  await panel.getByText("Waypoint CI").first().waitFor({ state: "visible", timeout: 10000 });
+  const [download] = await Promise.all([uiPage.waitForEvent("download"), panel.getByRole("button", { name: "Exportar GPX" }).click()]);
+  const downloadStream = await download.createReadStream();
+  const downloadChunks = [];
+  for await (const chunk of downloadStream) downloadChunks.push(chunk);
+  const exportedGpx = Buffer.concat(downloadChunks).toString("utf8");
+  if (!exportedGpx.includes("Waypoint CI") || !exportedGpx.includes("<trkpt")) fail("A exportação pela interface não preservou a trilha e o waypoint importados.");
   if (errors.length) fail("Erros JavaScript na interface: " + errors.join(" | "));
   log("PASS Interface principal: painel, perfil de gravação e importação GPX com waypoint");
   await uiPage.close();
