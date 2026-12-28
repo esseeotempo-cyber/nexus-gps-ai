@@ -154,7 +154,7 @@ export default function Navigator({
 
   // Alertas de radar independentes do motor: rota ativa ou localização GPS livre.
   useEffect(() => {
-    if (navigating && (!nav || nav.mode !== "gps" || nav.status !== "active" || nav.gpsStale)) return;
+    if (navigating && (!nav || (nav.mode !== "gps" && nav.mode !== "simulation") || nav.status !== "active" || nav.gpsStale)) return;
     if (!navigating && !freeGps) return;
     const currentSpeedKmh = navigating ? nav!.speedKmh : Math.round(freeGps!.speedMps * 3.6 * settings.speedCalibrationFactor + (freeGps!.speedMps > 0.15 ? settings.speedCalibrationOffsetKmh : 0));
     for (const radar of speedCameras) {
