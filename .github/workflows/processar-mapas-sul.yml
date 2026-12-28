@@ -1,6 +1,12 @@
 name: Processar e publicar mapas offline — Região Sul
 
 on:
+  push:
+    branches:
+      - fix/offline-maps-safe-pipeline
+    paths:
+      - '.github/workflows/processar-mapas-sul.yml'
+      - 'scripts/processar_mapas_sul.py'
   workflow_dispatch:
     inputs:
       refresh:
@@ -52,13 +58,14 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y osmium-tool tippecanoe sqlite3 python3
+          sudo apt-get install -y osmium-tool tippecanoe sqlite3 python3 python3-pip
           curl -fsSL https://go.dev/dl/go1.23.6.linux-amd64.tar.gz -o /tmp/go.tgz
           sudo tar -C /usr/local -xzf /tmp/go.tgz
           echo "/usr/local/go/bin" >> "$GITHUB_PATH"
           export PATH="/usr/local/go/bin:$PATH"
           go install github.com/protomaps/go-pmtiles@latest
           echo "$HOME/go/bin" >> "$GITHUB_PATH"
+          python3 -m pip install --break-system-packages ijson
           aws --version >/dev/null 2>&1 || (sudo apt-get install -y awscli)
 
       - name: Baixar e processar OpenStreetMap
