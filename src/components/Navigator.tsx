@@ -14,7 +14,6 @@ import GpsStatus from "./GpsStatus";
 import { roadName } from "@/lib/guidance";
 import { DEFAULT_SETTINGS, normalizeSettings, VIEW_MODES, type Settings, type ViewMode } from "@/lib/settings";
 import type { CopilotAction, Incident, IncidentType, LngLat, PlaceHit, Poi, PoiCategory, RouteOption, RoutesResponse, SpeedCamera, TrafficStatus } from "@/lib/types";
-import { AdaptiveLoggerPolicy } from "@/lib/trailmate/loggerProfiles";
 import { TrailRecorder, calculateTrailStats, parseGpx, readWaypoints, saveWaypoint, deleteWaypoint, requestCompassPermission, compassReading, saveTrack, listTracks, getTrack, type TrailStats, type TrailWaypoint, type TrackSummary } from "@/lib/trailmate";
 import AppNav from "./AppNav";
 import CopilotPanel, { type Message } from "./CopilotPanel";
