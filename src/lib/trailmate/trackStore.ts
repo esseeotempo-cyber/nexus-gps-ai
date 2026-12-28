@@ -4,6 +4,7 @@
  */
 import type { TrailPoint } from "./types";
 export type StoredTrack = { id: string; name: string; createdAt: string; updatedAt: string; points: TrailPoint[]; gpx: string };
+export type TrackSummary = { id: string; name: string; createdAt: string; updatedAt: string; pointCount: number };
 const DB_NAME = "nexus-trailmate";
 const STORE_NAME = "tracks";
 const DB_VERSION = 1;
@@ -35,12 +36,12 @@ export function saveTrack(track: StoredTrack): Promise<void> {
     request.onerror = () => reject(request.error);
   });
 }
-export function listTracks(): Promise<Array<Omit<StoredTrack, "points" | "gpx">>> {
-  return transact<Array<Omit<StoredTrack, "points" | "gpx">>>("readonly", (store, resolve, reject) => {
+export function listTracks(): Promise<TrackSummary[]> {
+  return transact<TrackSummary[]>("readonly", (store, resolve, reject) => {
     const request = store.getAll();
     request.onsuccess = () => resolve((request.result as StoredTrack[]).map(({ id, name, createdAt, updatedAt, points }) => ({
       id, name, createdAt, updatedAt, pointCount: points.length,
-    })) as Array<Omit<StoredTrack, "points" | "gpx">>);
+    })));
     request.onerror = () => reject(request.error);
   });
 }
