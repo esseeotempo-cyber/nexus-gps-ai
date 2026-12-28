@@ -6,7 +6,7 @@ import { useId, type ReactNode } from "react";
 import { fmtDistance, fmtDuration, PLACE_CATEGORIES, POI_LABELS } from "@/lib/format";
 import { PROFILES, type Profile, type Settings } from "@/lib/settings";
 import type { LngLat, PlaceHit, Poi, PoiCategory, RoutesResponse } from "@/lib/types";
-import type { TrailStats, TrailWaypoint, TrackSummary } from "@/lib/trailmate";
+import type { TrailStats, TrailWaypoint, TrackSummary, LoggerProfileName } from "@/lib/trailmate";
 import PlaceSearch from "./PlaceSearch";
 
 export type SavedPlace = { id: string; name: string; category: string; address: string; lat: number; lng: number };
@@ -48,6 +48,8 @@ export default function RoutePlanner({
   onAddPoi,
   navigating,
   trailRecording,
+  trailProfile,
+  onTrailProfile,
   trailStats,
   trailItems,
   waypoints,
@@ -90,6 +92,8 @@ export default function RoutePlanner({
   onAddPoi: (p: Poi) => void;
   navigating: boolean;
   trailRecording: boolean;
+  trailProfile: LoggerProfileName;
+  onTrailProfile: (profile: LoggerProfileName) => void;
   trailStats: TrailStats | null;
   trailItems: TrackSummary[];
   waypoints: TrailWaypoint[];
@@ -156,13 +160,21 @@ export default function RoutePlanner({
 
       <div className="px-4 pb-8">
 
-      <section aria-label="Trail Mate" className="mx-4 mb-4 space-y-3 rounded-xl border border-edge bg-raised p-3">
+      <section aria-label="Trail Mate" className="mb-4 space-y-3 rounded-xl border border-edge bg-raised p-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-bold">Trail Mate</h2>
           <span className={`text-xs font-semibold ${trailRecording ? "text-danger" : "text-muted"}`}>
             {trailRecording ? "Gravando" : navigating ? "Navegação ativa" : "Pronto"}
           </span>
         </div>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span className="font-semibold">Perfil de gravação</span>
+          <select aria-label="Perfil de gravação da trilha" value={trailProfile} disabled={trailRecording} onChange={(event) => onTrailProfile(event.target.value as LoggerProfileName)} className="min-h-9 rounded-lg border border-edge bg-panel px-2 disabled:opacity-50">
+            <option value="walk">Caminhada</option>
+            <option value="bike">Bicicleta</option>
+            <option value="car">Carro</option>
+          </select>
+        </label>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={onToggleRecording} disabled={!navigating && !trailRecording} className="btn-primary min-h-10 px-3 text-sm disabled:opacity-40">
             {trailRecording ? "Parar e salvar" : "Gravar trilha"}
