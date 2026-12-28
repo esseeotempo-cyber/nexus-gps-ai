@@ -118,17 +118,17 @@ export function Speed({ nav }: { nav: NavState }) {
   const limit = nav.span?.limit ?? null;
   const over = limit !== null && nav.speedKmh > limit * 1.08;
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-panel/90 p-2 shadow-lg backdrop-blur-md">
       <div
-        className={`grid size-20 place-content-center rounded-full text-center shadow-[0_3px_10px_rgba(12,16,42,0.45)] short:size-16 ${over ? "bg-danger text-night" : "bg-panel"}`}
+        className={`grid size-[4.75rem] place-content-center rounded-2xl text-center shadow-inner short:size-16 ${over ? "bg-danger text-night" : "bg-panel"}`}
         aria-label={`Velocidade ${nav.speedKmh} quilômetros por hora`}
       >
         <span className="num text-3xl leading-none font-extrabold short:text-2xl">{nav.speedKmh}</span>
-        <span className="mt-0.5 text-sm font-semibold short:text-xs">km/h</span>
+        <span className="mt-0.5 text-xs font-semibold tracking-wide short:text-[10px]">KM/H</span>
       </div>
       {limit !== null && (
         <div
-          className="num grid size-14 place-items-center rounded-full border-[6px] border-[#d92332] bg-white pt-0.5 text-xl font-extrabold text-black short:size-12 short:text-lg"
+          className="num grid size-12 place-items-center rounded-xl border-[4px] border-[#d92332] bg-white pt-0.5 text-lg font-extrabold text-black short:size-11 short:text-base"
           aria-label={`Limite ${limit} quilômetros por hora`}
         >
           {limit}

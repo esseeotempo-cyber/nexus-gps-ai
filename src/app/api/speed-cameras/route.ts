@@ -19,6 +19,31 @@ type OverpassResponse = {
   }[];
 };
 
+export const GET = handle(async (req: Request) => {
+  rateLimit(req, "speed-cameras-nearby", 12);
+  const url = new URL(req.url);
+  const lat = Number(url.searchParams.get("lat"));
+  const lng = Number(url.searchParams.get("lng"));
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) return Response.json({ error: "Coordenadas inválidas." }, { status: 400 });
+  const radiusM = 1800;
+  const dLat = radiusM / 110574;
+  const dLng = radiusM / (111320 * Math.max(0.15, Math.cos((lat * Math.PI) / 180)));
+  const query = `[out:json][timeout:12];node["highway"="speed_camera"](${lat-dLat},${lng-dLng},${lat+dLat},${lng+dLng});out body;`;
+  const data = await fetchJson<OverpassResponse>(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`, { ttl: 900, timeout: 15000 });
+  const meters = (a: number, b: number) => {
+    const rad = Math.PI / 180, d1 = (a - lat) * rad, d2 = (b - lng) * rad;
+    const h = Math.sin(d1 / 2) ** 2 + Math.cos(lat * rad) * Math.cos(a * rad) * Math.sin(d2 / 2) ** 2;
+    return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  };
+  const items = (data.elements ?? []).flatMap((element) => {
+    const cameraLat = element.lat ?? element.center?.lat, cameraLng = element.lon ?? element.center?.lon;
+    if (cameraLat === undefined || cameraLng === undefined) return [];
+    const distanceM = Math.round(meters(cameraLat, cameraLng));
+    if (distanceM > radiusM) return [];
+    return [{ id: `osm-camera-${element.id}`, lat: cameraLat, lng: cameraLng, name: element.tags?.name ?? "Radar de velocidade", maxspeed: element.tags?.maxspeed ?? null, at: 0, distanceM }];
+  }).sort((a, b) => a.distanceM - b.distanceM);
+  return Response.json(items);
+});
 export const POST = handle(async (req: Request) => {
   rateLimit(req, "speed-cameras", 12);
   const { coords } = await readBody(req, schema);

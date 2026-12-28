@@ -1,6 +1,6 @@
 {
   "catalogVersion": "2026.12.26",
-  "updatedAt": "2026-12-26T02:13:30.430Z",
+  "updatedAt": "2026-12-26T17:30:00.000Z",
   "region": "Sul",
   "attribution": "© OpenStreetMap contributors, ODbL 1.0",
   "packages": [
@@ -77,7 +77,7 @@
     },
     {
       "id": "br-sul",
-      "name": "Região Sul (PR, SC e RS)",
+      "name": "Região Sul · mapa vetorial offline (PR, SC e RS)",
       "region": "Sul",
       "state": "SUL",
       "version": "0.0.0",
@@ -95,7 +95,7 @@
         "searchIndex": null,
         "routingGraph": null
       },
-      "changelog": "Aguardando publicação dos assets OSM do PR, SC e RS no storage do Painel NEXUS."
+      "changelog": "Pacote PMTiles vetorial para visualização offline dos três estados. A geração e publicação dependem do pipeline de dados OSM e de um storage/CDN configurado; permanece indisponível até que o arquivo real e seu SHA-256 sejam publicados."
     }
   ]
 }
