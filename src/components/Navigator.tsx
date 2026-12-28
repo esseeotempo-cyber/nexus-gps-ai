@@ -124,7 +124,7 @@ export default function Navigator({
 
   // Alertas de radar independentes do motor: distância pela progressão GPS na rota.
   useEffect(() => {
-    if (!navigating || !nav || nav.mode !== "gps" || nav.status !== "active" || nav.gpsStale) return;
+    if (!navigating || !nav || (nav.mode !== "gps" && nav.mode !== "simulation") || nav.status !== "active" || nav.gpsStale) return;
     for (const radar of speedCameras) {
       const distance = radar.at - nav.at;
       if (distance < 0 || distance > 1000) continue;
