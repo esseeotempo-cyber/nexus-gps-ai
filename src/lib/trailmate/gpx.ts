@@ -12,7 +12,9 @@ function firstDescendant(root: ParentNode, localName: string): Element | undefin
   return descendants(root, localName)[0];
 }
 function coordinate(el: Element, attr: string, min: number, max: number): number {
-  const value = Number(el.getAttribute(attr));
+  const raw = el.getAttribute(attr);
+  if (raw === null || raw.trim() === "") throw new Error(`Coordenada GPX ausente: ${attr}.`);
+  const value = Number(raw);
   if (!Number.isFinite(value) || value < min || value > max) throw new Error(`Coordenada GPX inválida: ${attr}.`);
   return value;
 }
@@ -53,6 +55,14 @@ function escapeXml(value: string): string {
   return value.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c] as string);
 }
 export function createGpx(name: string, points: TrailPoint[], waypoints: TrailWaypoint[] = []): string {
+  const validatePoint = (point: TrailPoint) => {
+    if (!Number.isFinite(point.lat) || point.lat < -90 || point.lat > 90
+      || !Number.isFinite(point.lon) || point.lon < -180 || point.lon > 180) {
+      throw new Error("Não é possível exportar um GPX com coordenadas inválidas.");
+    }
+  };
+  points.forEach(validatePoint);
+  waypoints.forEach(validatePoint);
   const safeName = escapeXml(name.trim() || "Trilha NEXUS");
   const trackXml = points.map((p) => {
     const ele = Number.isFinite(p.elevationM) ? `<ele>${p.elevationM}</ele>` : "";
