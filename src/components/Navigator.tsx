@@ -14,7 +14,7 @@ import GpsStatus from "./GpsStatus";
 import { roadName } from "@/lib/guidance";
 import { DEFAULT_SETTINGS, normalizeSettings, VIEW_MODES, type Settings, type ViewMode } from "@/lib/settings";
 import type { CopilotAction, Incident, IncidentType, LngLat, PlaceHit, Poi, PoiCategory, RouteOption, RoutesResponse, SpeedCamera, TrafficStatus } from "@/lib/types";
-import { TrailRecorder, calculateTrailStats, parseGpx, readWaypoints, saveWaypoint, deleteWaypoint, requestCompassPermission, compassReading, saveTrack, listTracks, getTrack, type TrailStats, type TrailWaypoint, type TrackSummary } from "@/lib/trailmate";
+import { TrailRecorder, calculateTrailStats, createGpx, parseGpx, readWaypoints, saveWaypoint, deleteWaypoint, requestCompassPermission, compassReading, saveTrack, listTracks, getTrack, type TrailStats, type TrailWaypoint, type TrackSummary } from "@/lib/trailmate";
 import AppNav from "./AppNav";
 import CopilotPanel, { type Message } from "./CopilotPanel";
 import Dialog from "./Dialog";
@@ -485,7 +485,7 @@ export default function Navigator({
   const exportLastGpx = useCallback(async () => {
     try {
       const points = trailRecorder.current.getTrack();
-      let xml = points.length >= 2 ? trailRecorder.current.toGpx("Trilha NEXUS") : "";
+      let xml = points.length >= 2 ? createGpx("Trilha NEXUS", points, trailWaypoints) : "";
       if (!xml) {
         const summaries = await listTracks();
         const latest = summaries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
@@ -501,7 +501,7 @@ export default function Navigator({
     } catch (error) {
       notify(error instanceof Error ? error.message : "Falha ao exportar GPX.");
     }
-  }, [notify]);
+  }, [notify, trailWaypoints]);
 
   const saveCurrentWaypoint = useCallback(() => {
     const pose = engine.current?.pose;
