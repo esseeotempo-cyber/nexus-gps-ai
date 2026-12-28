@@ -14,6 +14,7 @@ import GpsStatus from "./GpsStatus";
 import { roadName } from "@/lib/guidance";
 import { DEFAULT_SETTINGS, normalizeSettings, VIEW_MODES, type Settings, type ViewMode } from "@/lib/settings";
 import type { CopilotAction, Incident, IncidentType, LngLat, PlaceHit, Poi, PoiCategory, RouteOption, RoutesResponse, SpeedCamera, TrafficStatus } from "@/lib/types";
+import { TrailRecorder, calculateTrailStats, createGpx, parseGpx, readWaypoints, saveWaypoint, deleteWaypoint, requestCompassPermission, compassReading, saveTrack, listTracks, getTrack, type TrailStats, type TrailWaypoint, type TrackSummary, type LoggerProfileName } from "@/lib/trailmate";
 import AppNav from "./AppNav";
 import CopilotPanel, { type Message } from "./CopilotPanel";
 import Dialog from "./Dialog";
@@ -72,6 +73,16 @@ export default function Navigator({
   const [speedCameras, setSpeedCameras] = useState<SpeedCamera[]>([]);
   const [voiceOptions, setVoiceOptions] = useState<{ name: string; lang: string }[]>([]);
   const radarAlerts = useRef(new Set<string>());
+  const trailRecorder = useRef(new TrailRecorder("car"));
+  const trailRecordingRef = useRef(false);
+  const lastTrailStatsAt = useRef(0);
+  const [trailRecording, setTrailRecording] = useState(false);
+  const [trailProfile, setTrailProfile] = useState<LoggerProfileName>("car");
+  const [trailStats, setTrailStats] = useState<TrailStats | null>(null);
+  const [trailItems, setTrailItems] = useState<TrackSummary[]>([]);
+  const [trailWaypoints, setTrailWaypoints] = useState<TrailWaypoint[]>([]);
+  const [compassHeading, setCompassHeading] = useState<number | null>(null);
+  const [compassEnabled, setCompassEnabled] = useState(false);
   const [follow, setFollow] = useState(true);
   const [camera, setCamera] = useState<CameraMode>("chase");
   const [copilot, setCopilot] = useState(false);
@@ -121,6 +132,24 @@ export default function Navigator({
   }, [settings.voice]);
   useEffect(() => { voice.current?.select(settings.voiceName); }, [settings.voiceName]);
   useEffect(() => { radarAlerts.current.clear(); }, [routeKey]);
+  useEffect(() => {
+    let active = true;
+    void listTracks().then((items) => { if (active) setTrailItems(items); }).catch(() => {});
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      try { setTrailWaypoints(readWaypoints(window.localStorage)); } catch { /* armazenamento indisponível */ }
+    });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!compassEnabled) return;
+    const onOrientation = (event: DeviceOrientationEvent) => {
+      const reading = compassReading(event);
+      if (reading) setCompassHeading(reading.headingDegrees);
+    };
+    window.addEventListener("deviceorientation", onOrientation, true);
+    return () => window.removeEventListener("deviceorientation", onOrientation, true);
+  }, [compassEnabled]);
 
   // Alertas de radar independentes do motor: distância pela progressão GPS na rota.
   useEffect(() => {
@@ -324,6 +353,14 @@ export default function Navigator({
           onState: (s) => {
             navRef.current = s;
             setNav(s);
+            const pose = engine.current?.pose;
+            if (trailRecordingRef.current && pose && s.status === "active" && (s.mode === "simulation" || !s.gpsStale)) {
+              const decision = trailRecorder.current.addAdaptiveFix({ lat: pose.lat, lon: pose.lng }, s.speedKmh, Date.now());
+              if (decision.shouldRecord && Date.now() - lastTrailStatsAt.current >= 1000) {
+                lastTrailStatsAt.current = Date.now();
+                setTrailStats(trailRecorder.current.getStats());
+              }
+            }
           },
           onPrompt: (p) => voice.current?.say(p.text, p.priority),
           onOffRoute: (p) => void rerouteRef.current(p),
@@ -388,6 +425,128 @@ export default function Navigator({
     [active, destination, launch, acquireWakeLock],
   );
 
+
+  const finishTrailRecording = useCallback(async () => {
+    if (!trailRecordingRef.current) return;
+    trailRecordingRef.current = false;
+    trailRecorder.current.stop();
+    setTrailRecording(false);
+    const points = trailRecorder.current.getTrack();
+    if (points.length < 2) {
+      notify("A trilha precisa de pelo menos dois pontos para ser salva.");
+      return;
+    }
+    const now = new Date().toISOString();
+    const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `trail-${Date.now()}`;
+    const name = `Trilha ${new Date().toLocaleString("pt-BR")}`;
+    try {
+      await saveTrack({ id, name, createdAt: now, updatedAt: now, points, gpx: createGpx(name, points, trailWaypoints) });
+      setTrailItems(await listTracks());
+      setTrailStats(trailRecorder.current.getStats());
+      notify("Trilha salva no armazenamento deste aparelho.");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Não foi possível salvar a trilha.");
+    }
+  }, [notify, trailWaypoints]);
+
+  const toggleTrailRecording = useCallback(() => {
+    if (trailRecordingRef.current) {
+      void finishTrailRecording();
+      return;
+    }
+    if (!engine.current || !navRef.current) {
+      notify("Inicie uma navegação ou simulação antes de gravar uma trilha.");
+      return;
+    }
+    trailRecorder.current = new TrailRecorder(trailProfile);
+    trailRecorder.current.start();
+    trailRecordingRef.current = true;
+    lastTrailStatsAt.current = 0;
+    setTrailStats(null);
+    setTrailRecording(true);
+    notify("Gravação de trilha iniciada.");
+  }, [finishTrailRecording, notify, trailProfile]);
+
+  const importGpxFile = useCallback(async (file: File) => {
+    try {
+      const xml = await file.text();
+      const parsed = parseGpx(xml);
+      const now = new Date().toISOString();
+      const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `gpx-${Date.now()}`;
+      await saveTrack({ id, name: parsed.name || file.name.replace(/\.gpx$/i, ""), createdAt: now, updatedAt: now, points: parsed.points, gpx: xml });
+      for (const point of parsed.waypoints) {
+        saveWaypoint(window.localStorage, {
+          lat: point.lat, lon: point.lon, elevationM: point.elevationM, name: point.name,
+          description: point.description, category: point.category,
+        });
+      }
+      setTrailWaypoints(readWaypoints(window.localStorage));
+      setTrailItems(await listTracks());
+      setTrailStats(calculateTrailStats(parsed.points));
+      notify(`GPX importado: ${parsed.points.length} pontos de trilha e ${parsed.waypoints.length} waypoints.`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Falha ao importar o arquivo GPX.");
+    }
+  }, [notify]);
+
+  const exportLastGpx = useCallback(async () => {
+    try {
+      const points = trailRecorder.current.getTrack();
+      const summaries = await listTracks();
+      const latest = summaries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+      let xml = latest ? (await getTrack(latest.id))?.gpx ?? "" : "";
+      if (!xml && points.length >= 2) xml = createGpx("Trilha NEXUS", points, trailWaypoints);
+      if (!xml) { notify("Nenhuma trilha disponível para exportar."); return; }
+      const url = URL.createObjectURL(new Blob([xml], { type: "application/gpx+xml;charset=utf-8" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "trilha-nexus.gpx";
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Falha ao exportar GPX.");
+    }
+  }, [notify, trailWaypoints]);
+
+  const saveCurrentWaypoint = useCallback(() => {
+    const pose = engine.current?.pose;
+    if (!pose && origin.id === "default") { notify("Defina sua localização antes de salvar um waypoint."); return; }
+    const lat = pose?.lat ?? origin.lat, lon = pose?.lng ?? origin.lng;
+    try {
+      const waypoint = saveWaypoint(window.localStorage, {
+        lat, lon, name: `Waypoint ${trailWaypoints.length + 1}`,
+        description: "Salvo no NEXUS GPS AI",
+      });
+      setTrailWaypoints(readWaypoints(window.localStorage));
+      notify(`Waypoint salvo: ${waypoint.name}.`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Não foi possível salvar o waypoint.");
+    }
+  }, [origin.id, origin.lat, origin.lng, trailWaypoints.length, notify]);
+
+  const removeTrailWaypoint = useCallback((id: string) => {
+    try {
+      deleteWaypoint(window.localStorage, id);
+      setTrailWaypoints(readWaypoints(window.localStorage));
+    } catch { notify("Não foi possível remover o waypoint."); }
+  }, [notify]);
+
+  const addWaypointToRoute = useCallback((waypoint: TrailWaypoint) => {
+    const place: PlaceHit = {
+      id: waypoint.id, name: waypoint.name, detail: waypoint.description ?? "Waypoint salvo",
+      lat: waypoint.lat, lng: waypoint.lon,
+    };
+    setStops((current) => current.length >= 6 ? current : [...current, place]);
+    notify("Waypoint adicionado às paradas da rota.");
+  }, [notify]);
+
+  const enableCompass = useCallback(async () => {
+    const permission = await requestCompassPermission();
+    if (permission === "denied") { notify("Permissão da bússola negada pelo dispositivo."); return; }
+    setCompassEnabled(true);
+    notify("Bússola ativada. A leitura depende do sensor disponível no aparelho.");
+  }, [notify]);
+
   const stopShare = useCallback(async () => {
     if (!shareToken) return;
     setShareToken(null);
@@ -395,6 +554,7 @@ export default function Navigator({
   }, [shareToken]);
 
   const end = useCallback(() => {
+    if (trailRecordingRef.current) void finishTrailRecording();
     const e = engine.current;
     if (!e) return;
     const summary = e.summary();
@@ -416,7 +576,7 @@ export default function Navigator({
     setRoute(null);
     setStreet(false);
     if (arrived) clear();
-  }, [user, settings.recordDrives, destination, shareToken, stopShare, notify, clear, releaseWakeLock]);
+  }, [user, settings.recordDrives, destination, shareToken, stopShare, notify, clear, releaseWakeLock, finishTrailRecording]);
 
   // Reativa o Wake Lock no Android Chrome ao retornar ao app com navegação em andamento.
   useEffect(() => {
@@ -656,6 +816,9 @@ export default function Navigator({
                     <button type="button" className="hud-btn" aria-label="Comparar com fotos reais" aria-pressed={street} onClick={() => setStreet((v) => !v)}>
                       <Camera className="size-5" aria-hidden />
                     </button>
+                    <button type="button" className="hud-btn" aria-label={trailRecording ? "Parar e salvar gravação de trilha" : "Iniciar gravação de trilha"} aria-pressed={trailRecording} onClick={toggleTrailRecording}>
+                      <span className={`text-xs font-extrabold ${trailRecording ? "text-danger" : ""}`}>{trailRecording ? "REC ●" : "REC"}</span>
+                    </button>
                     <button type="button" className="hud-btn" aria-label="Registrar alerta" onClick={() => setDialog("report")}>
                       <AlertTriangle className="size-5" aria-hidden />
                     </button>
@@ -796,6 +959,21 @@ export default function Navigator({
         onPick={setActiveId}
         onStart={start}
         onRetry={plan}
+        navigating={navigating}
+        trailRecording={trailRecording}
+        trailProfile={trailProfile}
+        onTrailProfile={setTrailProfile}
+        trailStats={trailStats}
+        trailItems={trailItems}
+        waypoints={trailWaypoints}
+        compassHeading={compassHeading}
+        onToggleRecording={toggleTrailRecording}
+        onSaveWaypoint={saveCurrentWaypoint}
+        onAddWaypoint={addWaypointToRoute}
+        onDeleteWaypoint={removeTrailWaypoint}
+        onImportGpx={importGpxFile}
+        onExportGpx={exportLastGpx}
+        onEnableCompass={enableCompass}
         onPois={loadPois}
         onAddPoi={pickPoi}
       />

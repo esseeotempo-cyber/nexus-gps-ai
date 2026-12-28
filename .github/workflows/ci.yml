@@ -42,6 +42,11 @@ jobs:
       - name: Compilar aplicação Next.js
         run: npm run build
 
+      - name: Instalar Chromium para testes funcionais
+        run: npx playwright install --with-deps chromium
+
+      - name: Testes funcionais Trail Mate (módulos e interface)
+        run: npm run test:trailmate
       - name: Testar healthcheck HTTP
         shell: bash
         run: |
