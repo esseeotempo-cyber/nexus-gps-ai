@@ -5,20 +5,26 @@
  */
 import type { TrailPoint, TrailWaypoint } from "./types";
 export type ParsedGpx = { name: string; points: TrailPoint[]; waypoints: TrailWaypoint[] };
+function descendants(root: ParentNode, localName: string): Element[] {
+  return Array.from(root.querySelectorAll("*")).filter((element) => element.localName.toLowerCase() === localName.toLowerCase());
+}
+function firstDescendant(root: ParentNode, localName: string): Element | undefined {
+  return descendants(root, localName)[0];
+}
 function coordinate(el: Element, attr: string, min: number, max: number): number {
   const value = Number(el.getAttribute(attr));
   if (!Number.isFinite(value) || value < min || value > max) throw new Error(`Coordenada GPX inválida: ${attr}.`);
   return value;
 }
-function optionalNumber(parent: Element, selector: string): number | undefined {
-  const raw = parent.querySelector(selector)?.textContent?.trim();
+function optionalNumber(parent: Element, localName: string): number | undefined {
+  const raw = firstDescendant(parent, localName)?.textContent?.trim();
   if (!raw) return undefined;
   const value = Number(raw);
   return Number.isFinite(value) ? value : undefined;
 }
 function parsePoint(el: Element): TrailPoint {
   const point: TrailPoint = { lat: coordinate(el, "lat", -90, 90), lon: coordinate(el, "lon", -180, 180) };
-  const ele = optionalNumber(el, "ele"), time = el.querySelector("time")?.textContent?.trim();
+  const ele = optionalNumber(el, "ele"), time = firstDescendant(el, "time")?.textContent?.trim();
   if (ele !== undefined) point.elevationM = ele;
   if (time && Number.isFinite(Date.parse(time))) point.time = new Date(time).toISOString();
   return point;
@@ -26,19 +32,22 @@ function parsePoint(el: Element): TrailPoint {
 export function parseGpx(xml: string): ParsedGpx {
   if (typeof DOMParser === "undefined") throw new Error("Importação GPX disponível apenas no navegador.");
   const doc = new DOMParser().parseFromString(xml, "application/xml");
-  if (doc.querySelector("parsererror")) throw new Error("O arquivo não contém XML GPX válido.");
+  if (descendants(doc, "parsererror").length) throw new Error("O arquivo não contém XML GPX válido.");
   if (doc.documentElement.localName.toLowerCase() !== "gpx") throw new Error("O documento não é um arquivo GPX.");
-  const points = Array.from(doc.querySelectorAll("trkpt, rtept")).map(parsePoint);
-  const waypoints = Array.from(doc.querySelectorAll("wpt")).map((el, i) => {
-    const p = parsePoint(el);
+  const all = descendants(doc, "*");
+  const points = all.filter((el) => ["trkpt", "rtept"].includes(el.localName.toLowerCase())).map(parsePoint);
+  const waypoints = all.filter((el) => el.localName.toLowerCase() === "wpt").map((el, i) => {
+    const p = parsePoint(el), children = descendants(el, "name");
     return { ...p, id: `gpx-${i}-${p.lat.toFixed(6)}-${p.lon.toFixed(6)}`,
-      name: el.querySelector("name")?.textContent?.trim() || `Ponto ${i + 1}`,
-      description: el.querySelector("desc")?.textContent?.trim() || undefined,
-      category: el.querySelector("type")?.textContent?.trim() || undefined, createdAt: p.time ?? new Date(0).toISOString() };
+      name: children[0]?.textContent?.trim() || `Ponto ${i + 1}`,
+      description: firstDescendant(el, "desc")?.textContent?.trim() || undefined,
+      category: firstDescendant(el, "type")?.textContent?.trim() || undefined,
+      createdAt: p.time ?? new Date(0).toISOString() };
   });
-  const name = doc.querySelector("metadata > name, trk > name, rte > name")?.textContent?.trim() || "Trilha importada";
+  const name = firstDescendant(doc, "metadata") ? firstDescendant(firstDescendant(doc, "metadata") as Element, "name")?.textContent?.trim()
+    : firstDescendant(doc, "name")?.textContent?.trim();
   if (!points.length && !waypoints.length) throw new Error("O GPX não contém trilhas, rotas ou pontos.");
-  return { name, points, waypoints };
+  return { name: name || "Trilha importada", points, waypoints };
 }
 function escapeXml(value: string): string {
   return value.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c] as string);
