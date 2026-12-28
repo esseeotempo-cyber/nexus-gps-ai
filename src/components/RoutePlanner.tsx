@@ -6,6 +6,7 @@ import { useId, type ReactNode } from "react";
 import { fmtDistance, fmtDuration, PLACE_CATEGORIES, POI_LABELS } from "@/lib/format";
 import { PROFILES, type Profile, type Settings } from "@/lib/settings";
 import type { LngLat, PlaceHit, Poi, PoiCategory, RoutesResponse } from "@/lib/types";
+import type { TrailStats, TrailWaypoint, TrackSummary } from "@/lib/trailmate";
 import PlaceSearch from "./PlaceSearch";
 
 export type SavedPlace = { id: string; name: string; category: string; address: string; lat: number; lng: number };
@@ -45,6 +46,19 @@ export default function RoutePlanner({
   onRetry,
   onPois,
   onAddPoi,
+  navigating,
+  trailRecording,
+  trailStats,
+  trailItems,
+  waypoints,
+  compassHeading,
+  onToggleRecording,
+  onSaveWaypoint,
+  onAddWaypoint,
+  onDeleteWaypoint,
+  onImportGpx,
+  onExportGpx,
+  onEnableCompass,
 }: {
   origin: PlaceHit;
   originIsGps: boolean;
@@ -74,6 +88,19 @@ export default function RoutePlanner({
   onRetry: () => void;
   onPois: (c: PoiCategory | null) => void;
   onAddPoi: (p: Poi) => void;
+  navigating: boolean;
+  trailRecording: boolean;
+  trailStats: TrailStats | null;
+  trailItems: TrackSummary[];
+  waypoints: TrailWaypoint[];
+  compassHeading: number | null;
+  onToggleRecording: () => void;
+  onSaveWaypoint: () => void;
+  onAddWaypoint: (waypoint: TrailWaypoint) => void;
+  onDeleteWaypoint: (id: string) => void;
+  onImportGpx: (file: File) => void;
+  onExportGpx: () => void;
+  onEnableCompass: () => void;
 }) {
   const profileId = useId();
   const near: LngLat = [origin.lng, origin.lat];
@@ -128,6 +155,78 @@ export default function RoutePlanner({
       </div>
 
       <div className="px-4 pb-8">
+
+      <section aria-label="Trail Mate" className="mx-4 mb-4 space-y-3 rounded-xl border border-edge bg-raised p-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-bold">Trail Mate</h2>
+          <span className={`text-xs font-semibold ${trailRecording ? "text-danger" : "text-muted"}`}>
+            {trailRecording ? "Gravando" : navigating ? "Navegação ativa" : "Pronto"}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={onToggleRecording} disabled={!navigating && !trailRecording} className="btn-primary min-h-10 px-3 text-sm disabled:opacity-40">
+            {trailRecording ? "Parar e salvar" : "Gravar trilha"}
+          </button>
+          <button type="button" onClick={onExportGpx} className="btn-quiet min-h-10 px-3 text-sm">
+            Exportar GPX
+          </button>
+          <button type="button" onClick={onSaveWaypoint} className="btn-quiet min-h-10 px-3 text-sm">
+            Salvar waypoint
+          </button>
+          <label className="flex min-h-10 cursor-pointer items-center justify-center rounded-xl border border-edge bg-panel px-3 text-center text-sm font-semibold">
+            Importar GPX
+            <input
+              type="file"
+              accept=".gpx,application/gpx+xml,application/xml,text/xml"
+              className="sr-only"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (file) onImportGpx(file);
+                event.currentTarget.value = "";
+              }}
+            />
+          </label>
+          <button type="button" onClick={onEnableCompass} className="btn-quiet col-span-2 min-h-10 px-3 text-sm">
+            {compassHeading === null ? "Ativar bússola" : `Bússola: ${Math.round(compassHeading)}°`}
+          </button>
+        </div>
+        {trailStats && (
+          <div className="grid grid-cols-2 gap-2 text-sm" aria-label="Estatísticas da trilha">
+            <p><span className="text-muted">Distância:</span> <strong>{fmtDistance(trailStats.distanceM)}</strong></p>
+            <p><span className="text-muted">Subida:</span> <strong>{Math.round(trailStats.elevationGainM)} m</strong></p>
+            <p><span className="text-muted">Descida:</span> <strong>{Math.round(trailStats.elevationLossM)} m</strong></p>
+            <p><span className="text-muted">Velocidade média:</span> <strong>{trailStats.averageSpeedKmh.toFixed(1)} km/h</strong></p>
+          </div>
+        )}
+        {trailItems.length > 0 && (
+          <div>
+            <h3 className="mb-1 text-sm font-semibold">Trilhas salvas neste aparelho</h3>
+            <ul className="space-y-1 text-sm">
+              {trailItems.slice(0, 3).map((track) => (
+                <li key={track.id} className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate">{track.name}</span>
+                  <span className="shrink-0 text-xs text-muted">{track.pointCount} pontos</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {waypoints.length > 0 && (
+          <div>
+            <h3 className="mb-1 text-sm font-semibold">Waypoints ({waypoints.length})</h3>
+            <ul className="max-h-36 space-y-1 overflow-y-auto text-sm">
+              {waypoints.map((waypoint) => (
+                <li key={waypoint.id} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate">{waypoint.name}</span>
+                  <button type="button" onClick={() => onAddWaypoint(waypoint)} disabled={stops.length >= 6} className="text-xs font-semibold text-route disabled:opacity-40">Adicionar à rota</button>
+                  <button type="button" onClick={() => onDeleteWaypoint(waypoint.id)} aria-label={`Excluir ${waypoint.name}`} className="px-1 text-muted">×</button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <p className="text-xs text-muted">As trilhas e waypoints ficam armazenados localmente neste aparelho. A bússola depende do suporte do navegador e do sensor do dispositivo.</p>
+      </section>
         {!destination && (
           <div className="space-y-6 pt-1">
             {saved.length > 0 && (
