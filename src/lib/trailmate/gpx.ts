@@ -1,0 +1,59 @@
+/**
+ * GPX 1.1 import/export for NEXUS GPS AI.
+ * Feature concept adapted from IceNav V3; parser/writer independently implemented.
+ * GPL-3.0-or-later; see LICENSE and THIRD_PARTY_NOTICES.md.
+ */
+import type { TrailPoint, TrailWaypoint } from "./types";
+export type ParsedGpx = { name: string; points: TrailPoint[]; waypoints: TrailWaypoint[] };
+function coordinate(el: Element, attr: string, min: number, max: number): number {
+  const value = Number(el.getAttribute(attr));
+  if (!Number.isFinite(value) || value < min || value > max) throw new Error(`Coordenada GPX inválida: ${attr}.`);
+  return value;
+}
+function optionalNumber(parent: Element, selector: string): number | undefined {
+  const raw = parent.querySelector(selector)?.textContent?.trim();
+  if (!raw) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : undefined;
+}
+function parsePoint(el: Element): TrailPoint {
+  const point: TrailPoint = { lat: coordinate(el, "lat", -90, 90), lon: coordinate(el, "lon", -180, 180) };
+  const ele = optionalNumber(el, "ele"), time = el.querySelector("time")?.textContent?.trim();
+  if (ele !== undefined) point.elevationM = ele;
+  if (time && Number.isFinite(Date.parse(time))) point.time = new Date(time).toISOString();
+  return point;
+}
+export function parseGpx(xml: string): ParsedGpx {
+  if (typeof DOMParser === "undefined") throw new Error("Importação GPX disponível apenas no navegador.");
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.querySelector("parsererror")) throw new Error("O arquivo não contém XML GPX válido.");
+  if (doc.documentElement.localName.toLowerCase() !== "gpx") throw new Error("O documento não é um arquivo GPX.");
+  const points = Array.from(doc.querySelectorAll("trkpt, rtept")).map(parsePoint);
+  const waypoints = Array.from(doc.querySelectorAll("wpt")).map((el, i) => {
+    const p = parsePoint(el);
+    return { ...p, id: `gpx-${i}-${p.lat.toFixed(6)}-${p.lon.toFixed(6)}`,
+      name: el.querySelector("name")?.textContent?.trim() || `Ponto ${i + 1}`,
+      description: el.querySelector("desc")?.textContent?.trim() || undefined,
+      category: el.querySelector("type")?.textContent?.trim() || undefined, createdAt: p.time ?? new Date(0).toISOString() };
+  });
+  const name = doc.querySelector("metadata > name, trk > name, rte > name")?.textContent?.trim() || "Trilha importada";
+  if (!points.length && !waypoints.length) throw new Error("O GPX não contém trilhas, rotas ou pontos.");
+  return { name, points, waypoints };
+}
+function escapeXml(value: string): string {
+  return value.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c] as string);
+}
+export function createGpx(name: string, points: TrailPoint[], waypoints: TrailWaypoint[] = []): string {
+  const safeName = escapeXml(name.trim() || "Trilha NEXUS");
+  const trackXml = points.map((p) => {
+    const ele = Number.isFinite(p.elevationM) ? `<ele>${p.elevationM}</ele>` : "";
+    const time = p.time && Number.isFinite(Date.parse(p.time)) ? `<time>${escapeXml(new Date(p.time).toISOString())}</time>` : "";
+    return `<trkpt lat="${p.lat}" lon="${p.lon}">${ele}${time}</trkpt>`;
+  }).join("");
+  const waypointXml = waypoints.map((p) => {
+    const ele = Number.isFinite(p.elevationM) ? `<ele>${p.elevationM}</ele>` : "";
+    const desc = p.description ? `<desc>${escapeXml(p.description)}</desc>` : "";
+    return `<wpt lat="${p.lat}" lon="${p.lon}">${ele}<name>${escapeXml(p.name)}</name>${desc}</wpt>`;
+  }).join("");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="NEXUS GPS AI" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${safeName}</name></metadata>${waypointXml}<trk><name>${safeName}</name><trkseg>${trackXml}</trkseg></trk></gpx>`;
+}
