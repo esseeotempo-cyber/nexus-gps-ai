@@ -37,6 +37,11 @@ async function run() {
     "--moduleResolution", "bundler", "--lib", "ES2022,DOM", "--strict", "--skipLibCheck",
     "--outDir", output, "src/lib/trailmate/index.ts"
   ], { cwd: root, stdio: "inherit" });
+  execFileSync(process.execPath, [
+    "node_modules/typescript/bin/tsc", "--target", "ES2022", "--module", "ES2022",
+    "--moduleResolution", "bundler", "--lib", "ES2022,DOM", "--strict", "--skipLibCheck",
+    "--rootDir", "src/lib/client", "--outDir", output, "src/lib/client/radarAlerts.ts"
+  ], { cwd: root, stdio: "inherit" });
 
   fixtureServer = createServer(async (req, res) => {
     const url = new URL(req.url || "/", "http://127.0.0.1");
@@ -69,12 +74,20 @@ async function run() {
 
   const moduleResults = await modulePage.evaluate(async () => {
     const T = window.TrailMate;
+    const R = window.RadarAlerts;
     const results = [];
     async function check(name, action) {
       try { await action(); results.push({ name, ok: true }); }
       catch (error) { results.push({ name, ok: false, error: String(error?.stack || error) }); }
     }
     const assert = (condition, message) => { if (!condition) throw new Error(message); };
+    await check("Alertas de radar em GPS e simulação", () => {
+      assert(R.shouldMonitorRadarAlerts({ mode: "gps", status: "active", gpsStale: false }), "GPS ativo deve monitorar");
+      assert(!R.shouldMonitorRadarAlerts({ mode: "gps", status: "active", gpsStale: true }), "GPS obsoleto não deve monitorar");
+      assert(R.shouldMonitorRadarAlerts({ mode: "simulation", status: "active", gpsStale: true }), "simulação não pode depender do GPS real");
+      assert(!R.shouldMonitorRadarAlerts({ mode: "simulation", status: "waiting", gpsStale: false }), "simulação aguardando não deve alertar");
+      assert(!R.shouldMonitorRadarAlerts({ mode: "simulation", status: "arrived", gpsStale: false }), "simulação encerrada não deve alertar");
+    });
     await check("Distância geográfica e estatísticas", () => {
       const points = [
         { lat: 0, lon: 0, elevationM: 100, time: "2026-01-01T00:00:00.000Z" },
