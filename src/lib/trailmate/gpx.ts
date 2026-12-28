@@ -34,7 +34,7 @@ export function parseGpx(xml: string): ParsedGpx {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   if (descendants(doc, "parsererror").length) throw new Error("O arquivo não contém XML GPX válido.");
   if (doc.documentElement.localName.toLowerCase() !== "gpx") throw new Error("O documento não é um arquivo GPX.");
-  const all = descendants(doc, "*");
+  const all = Array.from(doc.querySelectorAll("*"));
   const points = all.filter((el) => ["trkpt", "rtept"].includes(el.localName.toLowerCase())).map(parsePoint);
   const waypoints = all.filter((el) => el.localName.toLowerCase() === "wpt").map((el, i) => {
     const p = parsePoint(el), children = descendants(el, "name");
