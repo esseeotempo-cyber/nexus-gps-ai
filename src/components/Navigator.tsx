@@ -175,8 +175,13 @@ export default function Navigator({
   const plan = useCallback(async () => {
     if (!destination) return;
     const id = ++request.current;
+    // Hide the previous route immediately: it belongs to an older request.
     setLoading(true);
     setError("");
+    setResult(null);
+    setActiveId(null);
+    setPois([]);
+    setPoiCategory(null);
     try {
       const r = await api<RoutesResponse>("/api/routes", {
         body: {
@@ -186,7 +191,15 @@ export default function Navigator({
           profile: settings.profile,
         },
       });
-      if (id === request.current) applyResult(r);
+      if (id === request.current) {
+        if (r.routes.length === 0) {
+          setResult(null);
+          setActiveId(null);
+          setError("Não foi possível encontrar uma rota para este trajeto. Confira os pontos e tente novamente.");
+        } else {
+          applyResult(r);
+        }
+      }
     } catch (err) {
       if (id === request.current) {
         setResult(null);
