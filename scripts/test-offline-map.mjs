@@ -146,7 +146,7 @@ async function run() {
     const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
     let count = 0;
     for (let i = 0; i < pixels.length; i += 4) {
-      if (Math.abs(pixels[i] - 169) < 4 && Math.abs(pixels[i + 1] - 213) < 4 && Math.abs(pixels[i + 2] - 232) < 4) count++;
+      if (Math.abs(pixels[i] - 56) < 4 && Math.abs(pixels[i + 1] - 189) < 4 && Math.abs(pixels[i + 2] - 248) < 4) count++;
     }
     return count / (pixels.length / 4);
   }, screenshot.toString("base64"));

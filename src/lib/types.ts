@@ -91,7 +91,15 @@ export type SpeedCamera = {
   at: number;
 };
 
-export type TrafficStatus = { live: boolean; sources: string[]; failed: string[] };
+export type TrafficStatus = {
+  live: boolean;
+  sources: string[];
+  failed: string[];
+  /** Há alguma fonte de trânsito ao vivo configurada no servidor (TomTom/Waze)? */
+  configured?: boolean;
+  /** Quando as fontes foram consultadas pela última vez (ISO). */
+  updatedAt?: string;
+};
 
 export type RouteOption = {
   id: string;
