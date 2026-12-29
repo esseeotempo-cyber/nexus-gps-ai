@@ -1,6 +1,6 @@
 {
-  "catalogVersion": "2026.12.29-1",
-  "updatedAt": "2026-12-29T16:49:01.406735+00:00",
+  "catalogVersion": "2026.12.29-2",
+  "updatedAt": "2026-12-29T16:59:33.550159+00:00",
   "region": "Sul",
   "attribution": "© OpenStreetMap contributors, ODbL 1.0",
   "packages": [
@@ -80,7 +80,7 @@
       "name": "Região Sul · mapa vetorial offline (PR, SC e RS)",
       "region": "Sul",
       "state": "SUL",
-      "version": "2026.12.29-1",
+      "version": "2026.12.29-2",
       "status": "available",
       "sizeBytes": 493160804,
       "sha256": "85f54ffe8a723a4689d1c74b81e6cc2be21f819e6a947ca2498ad1f2cc771385",
