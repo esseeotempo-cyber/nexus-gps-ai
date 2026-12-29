@@ -4,25 +4,28 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { chromium } from "playwright";
 import { makePmtiles } from "./pmtiles-fixture.mjs";
 
 const port = Number(process.env.OFFLINE_TEST_PORT || 3101);
 const app = `http://localhost:${port}`;
-const cdn = "https://cdn.nexus.test/br-sul.pmtiles";
+// URL publicada de verdade: o navegador precisa trocá-la pela rota do próprio app.
+const published = "https://github.com/esseeotempo-cyber/nexus-gps-ai/releases/download/offline-south-current/br-sul.pmtiles";
+const upstreamPort = port + 1;
 const archive = makePmtiles();
 const sha = createHash("sha256").update(archive).digest("hex");
 const catalog = JSON.parse(readFileSync("public/catalog/manifest.json", "utf8"));
 Object.assign(catalog.packages.find((p) => p.id === "br-sul"), {
   status: "available", version: "fixture", sizeBytes: archive.length, sha256: sha,
-  files: { mapTiles: { url: cdn, sizeBytes: archive.length, sha256: sha, format: "pmtiles" }, searchIndex: null, routingGraph: null },
+  files: { mapTiles: { url: published, sizeBytes: archive.length, sha256: sha, format: "pmtiles" }, searchIndex: null, routingGraph: null },
 });
 const pass = (text) => console.log(`PASS ${text}`);
 
 let server, browser;
 async function startServer() {
   server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--port", String(port)], {
-    stdio: "ignore", env: { ...process.env, DATABASE_URL: "" },
+    stdio: "ignore", env: { ...process.env, DATABASE_URL: "", OFFLINE_MAPS_RELEASE_BASE: `http://localhost:${upstreamPort}/` },
   });
   for (let i = 0; i < 60; i++) {
     try { if ((await fetch(`${app}/health`)).ok) return; } catch { /* aguardando */ }
@@ -43,24 +46,38 @@ let cdnMode = "truncated";
 // O Playwright continua respondendo ao service worker com setOffline; as rotas precisam cair também.
 let offline = false;
 
+// Imita o armazenamento da release: aceita Range e, como o GitHub, não envia CORS.
+const upstream = createServer((request, response) => {
+  if (request.url !== "/br-sul.pmtiles") return response.writeHead(404).end();
+  const range = request.headers.range;
+  ranges.push(range ?? null);
+  if (cdnMode === "truncated") return response.writeHead(200).end(archive.subarray(0, 100));
+  if (cdnMode === "corrupt") return response.writeHead(200).end(Buffer.alloc(archive.length, 1));
+  const start = range ? Number(range.match(/bytes=(\d+)-/)[1]) : 0;
+  response.writeHead(range ? 206 : 200, range ? { "Content-Range": `bytes ${start}-${archive.length - 1}/${archive.length}` } : {});
+  response.end(archive.subarray(start));
+});
+
 async function run() {
+  await new Promise((resolve) => upstream.listen(upstreamPort, resolve));
   await startServer();
+  assert.equal((await fetch(`${app}/api/offline-maps/outro.pmtiles`)).status, 404);
+  assert.equal((await fetch(`${app}/api/offline-maps/br-pr.pmtiles`)).status, 404);
+  cdnMode = "ok";
+  const part = await fetch(`${app}/api/offline-maps/br-sul.pmtiles`, { headers: { Range: "bytes=7-" } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get("content-range"), `bytes 7-${archive.length - 1}/${archive.length}`);
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()), archive.subarray(7));
+  pass("a rota do app repassa o Range e recusa nomes fora da release");
+  cdnMode = "truncated";
   browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   // Nenhum acesso real à internet: todas as origens externas são simuladas.
   await context.route((url) => url.origin !== app, async (route) => {
     if (offline) return route.abort("internetdisconnected");
     const url = new URL(route.request().url());
-    if (url.href === cdn) {
-      const range = (await route.request().allHeaders()).range;
-      ranges.push(range ?? null);
-      const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "Content-Range" };
-      if (cdnMode === "truncated") return route.fulfill({ status: 200, headers, body: archive.subarray(0, 100) });
-      if (cdnMode === "corrupt") return route.fulfill({ status: 200, headers, body: Buffer.alloc(archive.length, 1) });
-      const start = range ? Number(range.match(/bytes=(\d+)-/)[1]) : 0;
-      if (range) headers["Content-Range"] = `bytes ${start}-${archive.length - 1}/${archive.length}`;
-      return route.fulfill({ status: range ? 206 : 200, headers, body: archive.subarray(start) });
-    }
+    // Como no GitHub real, o download direto é bloqueado pelo navegador.
+    if (url.href === published) return route.abort("blockedbyclient");
     if (url.href === "https://tiles.openfreemap.org/planet") {
       return route.fulfill(json({ tilejson: "3.0.0", tiles: ["https://tiles.openfreemap.org/planet/v1/{z}/{x}/{y}.pbf"], minzoom: 0, maxzoom: 14 }));
     }
@@ -187,5 +204,6 @@ try {
   await run();
 } finally {
   await browser?.close();
+  upstream.close();
   await stopServer();
 }

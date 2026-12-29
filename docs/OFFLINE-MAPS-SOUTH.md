@@ -59,3 +59,7 @@ O Planetiler gera PMTiles vetorial no esquema OpenMapTiles, compatível com as c
 6. Desative o modo avião e teste novamente o mapa online.
 
 OPFS é armazenamento persistente por origem e sujeito às políticas de armazenamento do navegador/SO. O usuário pode perder os arquivos ao limpar os dados do app/navegador ou desinstalar o aplicativo. Para o app Android empacotado, valide a persistência no WebView/Capacitor antes de declarar a experiência offline como homologada.
+
+## Download pelo navegador
+
+Os assets de release do GitHub não enviam cabeçalhos CORS. Por isso o app baixa o PMTiles pela rota `/api/offline-maps/<pacote>.pmtiles`, que repassa o arquivo em streaming (com `Range`) e aceita apenas os nomes `br-*.pmtiles` da release `offline-south-current`. O tráfego de cada download passa pelo servidor do app.

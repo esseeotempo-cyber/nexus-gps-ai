@@ -167,7 +167,7 @@ export default function OfflineCatalogPanel() {
       <header>
         <p className="text-sm font-bold uppercase tracking-widest text-route">Painel NEXUS · dados abertos</p>
         <h1 className="mt-2 text-3xl font-extrabold">Pacotes offline da Região Sul</h1>
-        <p className="mt-2 text-muted">Cada pacote informa o que traz: <strong>Mapa</strong> (ver ruas sem internet), <strong>Busca</strong> (achar lugares) e <strong>Rotas</strong> (calcular caminhos). Rotas sem internet ainda não existem. Enquanto o mapa regional não é publicado, use “Baixar área para offline” na navegação.</p>
+        <p className="mt-2 text-muted">Cada pacote informa o que traz: <strong>Mapa</strong> (ver ruas sem internet), <strong>Busca</strong> (achar lugares) e <strong>Rotas</strong> (calcular caminhos). Rotas sem internet ainda não existem. O mapa da Região Sul é grande (cerca de 500 MB): prefira Wi-Fi. Para guardar só uma área, use “Baixar área para offline” na navegação.</p>
       </header>
       {message && <p role="status" className="rounded-xl border border-edge bg-raised p-3 text-sm">{message}</p>}
       {!catalog ? <p className="text-muted">Lendo catálogo…</p> : (
