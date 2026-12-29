@@ -95,7 +95,7 @@
         "searchIndex": null,
         "routingGraph": null
       },
-      "changelog": "Aguardando publicação dos assets OSM do PR, SC e RS no storage do Painel NEXUS."
+      "changelog": "Mapa vetorial PMTiles de PR, SC e RS para visualização sem conexão. Permanece indisponível até o arquivo real e seu SHA-256 serem publicados. Não inclui busca nem rotas offline."
     }
   ]
 }

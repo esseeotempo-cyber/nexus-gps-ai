@@ -229,3 +229,18 @@ export const mapStyle: StyleSpecification = {
     label("country", "place", cls("country"), 15, 1),
   ],
 };
+
+/**
+ * Estilo sem nenhuma dependência remota: tiles do PMTiles local e fontes
+ * servidas pelo próprio app (em cache no service worker). Sem raster e sem relevo.
+ */
+export function localMapStyle(tilesUrl: string, appOrigin: string): StyleSpecification {
+  return {
+    ...mapStyle,
+    glyphs: `${appOrigin}/fonts/{fontstack}/{range}.pbf`,
+    sources: {
+      osm: { type: "vector", url: tilesUrl, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>' },
+    },
+    layers: mapStyle.layers.filter((layer) => !("source" in layer) || layer.source === "osm"),
+  };
+}

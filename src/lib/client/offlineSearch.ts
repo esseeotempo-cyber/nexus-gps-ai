@@ -25,7 +25,8 @@ async function parseIndex(url: string, packageId: string): Promise<SearchEntry[]
   let pending = indexCache.get(url);
   if (!pending) {
     pending = (async () => {
-      const response = await fetch(url);
+      // Lê o pacote salvo direto do cache: funciona também para arquivos vindos de CDN.
+      const response = (await caches.match(new URL(url, window.location.origin).href)) ?? (await fetch(url));
       if (!response.ok) throw new Error(`Índice offline respondeu ${response.status}.`);
       const bytes = await response.arrayBuffer();
       let text = new TextDecoder().decode(bytes);

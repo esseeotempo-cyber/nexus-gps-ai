@@ -28,8 +28,11 @@ const offlinePackageSchema = z.object({
   changelog: z.string(),
 }).superRefine((pkg, ctx) => {
   if (pkg.status === "available") {
-    if (!pkg.sizeBytes || !pkg.sha256 || !pkg.files.searchIndex) {
-      ctx.addIssue({ code: "custom", message: "Pacote disponível precisa de tamanho, checksum e índice de busca." });
+    if (!pkg.sizeBytes || !pkg.sha256 || (!pkg.files.searchIndex && !pkg.files.mapTiles)) {
+      ctx.addIssue({ code: "custom", message: "Pacote disponível precisa de tamanho, checksum e mapa vetorial ou índice de busca." });
+    }
+    if (pkg.files.mapTiles && pkg.files.mapTiles.format !== "pmtiles") {
+      ctx.addIssue({ code: "custom", message: "O mapa vetorial precisa estar em PMTiles." });
     }
   }
 });

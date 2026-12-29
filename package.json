@@ -9,11 +9,16 @@
     "typecheck": "tsc --noEmit",
     "cap:sync": "cap sync android",
     "android:open": "cap open android",
-    "test:trailmate": "node scripts/test-trailmate.mjs"
+    "test:trailmate": "node scripts/test-trailmate.mjs",
+    "test:offline": "node scripts/test-offline-map.mjs",
+    "posttest:trailmate": "npm run test:offline"
   },
   "dependencies": {
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/core": "^8.7.2",
     "@fontsource-variable/overpass": "^5.3.1",
     "@mapbox/vector-tile": "^3.0.0",
+    "@noble/hashes": "^2.5.1",
     "@types/three": "^0.188.0",
     "dotenv": "17.3.1",
     "drizzle-orm": "0.45.2",
@@ -23,14 +28,14 @@
     "pbf": "^5.2.1",
     "pg": "8.20.0",
     "playwright": "^1.66.1",
+    "pmtiles": "^4.5.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "three": "^0.188.0",
-    "zod": "^4.6.7",
-    "@capacitor/core": "^8.7.2",
-    "@capacitor/android": "^8.7.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
     "@tailwindcss/postcss": "4.1.17",
     "@types/node": "22.19.15",
     "@types/pg": "8.18.0",
@@ -41,8 +46,7 @@
     "eslint-config-next": "16.4.6",
     "postcss": "8.5.23",
     "tailwindcss": "4.1.17",
-    "typescript": "5.9.3",
-    "@capacitor/cli": "^8.7.2"
+    "typescript": "5.9.3"
   },
   "engines": {
     "node": ">=20.18.0 <23"

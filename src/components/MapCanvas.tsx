@@ -3,7 +3,9 @@
 import maplibregl, { type GeoJSONSource, type Map as MapLibre, type Marker } from "maplibre-gl";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { NavEngine } from "@/lib/client/engine";
-import { mapStyle } from "@/lib/client/mapStyle";
+import { localMapStyle, mapStyle } from "@/lib/client/mapStyle";
+import { chooseLocalMap, loadLocalMap, type LocalMap } from "@/lib/client/offlineMapTiles";
+import { MAP_UPDATED_EVENT } from "@/lib/client/offlineStore";
 import { INCIDENT_LABELS, SEVERITY_LABELS } from "@/lib/format";
 import type { Incident, LngLat, Poi, RouteOption, SpeedCamera } from "@/lib/types";
 
@@ -67,6 +69,60 @@ function vehicleElement(): HTMLDivElement {
 }
 
 
+/** Fontes e camadas do app; precisam ser recriadas sempre que o estilo do mapa-base troca. */
+function addOverlays(m: MapLibre) {
+  m.addSource("alts", { type: "geojson", data: empty });
+  m.addSource("done", { type: "geojson", data: empty });
+  m.addSource("main", { type: "geojson", data: empty });
+  m.addSource("nav-active", { type: "geojson", data: empty });
+  m.addSource("traffic-live", { type: "geojson", data: empty });
+  m.addLayer({
+    id: "traffic-live-case",
+    type: "line",
+    source: "traffic-live",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": "#ffffff",
+      "line-opacity": 0.88,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 2, 15, 5, 18, 8],
+    },
+  }, "buildings");
+  m.addLayer({
+    id: "traffic-live-line",
+    type: "line",
+    source: "traffic-live",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": ["match", ["get", "severity"], 3, "#dc2626", 2, "#f97316", "#eab308"],
+      "line-opacity": 0.96,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.5, 15, 4, 18, 7],
+    },
+  }, "buildings");
+  const add = (id: string, source: string, color: string, w: number, opacity = 1) =>
+    m.addLayer(
+      {
+        id,
+        type: "line",
+        source,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": color,
+          "line-opacity": opacity,
+          "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 8, w * 0.6, 14, w, 18, w * 2.4],
+        },
+      },
+      "buildings",
+    );
+  add("alts-case", "alts", "#ffffff", 10);
+  add("alts-line", "alts", "#8a99a8", 4);
+  add("done-line", "done", "#aab6c0", 6);
+  add("main-case", "main", "#ffffff", 12);
+  add("main-line", "main", "#1769aa", 7);
+  // Camada exclusiva da navegação ativa: não altera a rota de pré-visualização nem o mapa-base.
+  add("nav-active-case", "nav-active", "#102a43", 14, 0.98);
+  add("nav-active-line", "nav-active", "#00a6ff", 8, 0.98);
+}
+
 function tileX(lng: number, zoom: number) {
   return Math.floor(((lng + 180) / 360) * 2 ** zoom);
 }
@@ -88,17 +144,29 @@ export default function MapCanvas(props: Props) {
   const [loaded, setLoaded] = useState(false);
   const [offlineBusy, setOfflineBusy] = useState(false);
   const [offlineStatus, setOfflineStatus] = useState("");
+  const [created, setCreated] = useState(false);
+  const [styleEpoch, setStyleEpoch] = useState(0);
+  const [usingLocal, setUsingLocal] = useState(false);
+  const fitted = useRef<{ routes: RouteOption[]; activeId: string | null } | null>(null);
   useEffect(() => {
     latest.current = props;
   });
 
   // Inicialização única.
   useEffect(() => {
-    if (!box.current) return;
+    const container = box.current;
+    if (!container) return;
+    let disposed = false;
+    let dispose = () => {};
+    const start = (initial: LocalMap | null) => {
     const p = latest.current;
+    let local = initial;
+    let active = chooseLocalMap(local, p.origin);
+    const styleFor = (next: LocalMap | null) => (next ? localMapStyle(next.url, window.location.origin) : mapStyle);
+    setUsingLocal(Boolean(active));
     const m = new maplibregl.Map({
-      container: box.current,
-      style: mapStyle,
+      container,
+      style: styleFor(active),
       center: p.origin,
       zoom: 15.2,
       pitch: p.view === "aerial" ? 58 : 0,
@@ -109,6 +177,29 @@ export default function MapCanvas(props: Props) {
       dragRotate: true,
     });
     map.current = m;
+    setCreated(true);
+    const applyMapSource = (force = false) => {
+      const center = m.getCenter();
+      const next = chooseLocalMap(local, [center.lng, center.lat]);
+      if (!force && next?.url === active?.url) return;
+      active = next;
+      ready.current = false;
+      fallbackRequested.current = false;
+      setUsingLocal(Boolean(next));
+      m.setStyle(styleFor(next), { diff: false });
+    };
+    const reload = () => {
+      void loadLocalMap().then((next) => {
+        if (disposed) return;
+        local = next;
+        applyMapSource(true);
+      });
+    };
+    const reselect = () => applyMapSource();
+    window.addEventListener(MAP_UPDATED_EVENT, reload);
+    window.addEventListener("online", reselect);
+    window.addEventListener("offline", reselect);
+    m.on("moveend", reselect);
     const activateOnlineFallback = () => {
       fallbackRequested.current = true;
       // O estilo principal continua ativo; a camada raster fica por baixo
@@ -123,70 +214,30 @@ export default function MapCanvas(props: Props) {
     };
     m.on("error", (event) => {
       const sourceId = (event as { sourceId?: string }).sourceId;
-      if (sourceId === "osm") activateOnlineFallback();
+      if (sourceId !== "osm") return;
+      if (!active) activateOnlineFallback();
+      else if (navigator.onLine) {
+        // O pacote local falhou na leitura: volta ao mapa online.
+        local = null;
+        applyMapSource();
+      }
+    });
+    m.on("style.load", () => {
+      addOverlays(m);
+      ready.current = true;
+      setLoaded(true);
+      setStyleEpoch((epoch) => epoch + 1);
     });
     m.on("load", () => {
       m.resize();
       if (fallbackRequested.current) activateOnlineFallback();
-      m.addSource("alts", { type: "geojson", data: empty });
-      m.addSource("done", { type: "geojson", data: empty });
-      m.addSource("main", { type: "geojson", data: empty });
-      m.addSource("nav-active", { type: "geojson", data: empty });
-      m.addSource("traffic-live", { type: "geojson", data: empty });
-      m.addLayer({
-        id: "traffic-live-case",
-        type: "line",
-        source: "traffic-live",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-color": "#ffffff",
-          "line-opacity": 0.88,
-          "line-width": ["interpolate", ["linear"], ["zoom"], 10, 2, 15, 5, 18, 8],
-        },
-      }, "buildings");
-      m.addLayer({
-        id: "traffic-live-line",
-        type: "line",
-        source: "traffic-live",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-color": ["match", ["get", "severity"], 3, "#dc2626", 2, "#f97316", "#eab308"],
-          "line-opacity": 0.96,
-          "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.5, 15, 4, 18, 7],
-        },
-      }, "buildings");
-      const add = (id: string, source: string, color: string, w: number, opacity = 1) =>
-        m.addLayer(
-          {
-            id,
-            type: "line",
-            source,
-            layout: { "line-cap": "round", "line-join": "round" },
-            paint: {
-              "line-color": color,
-              "line-opacity": opacity,
-              "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 8, w * 0.6, 14, w, 18, w * 2.4],
-            },
-          },
-          "buildings",
-        );
-      add("alts-case", "alts", "#ffffff", 10);
-      add("alts-line", "alts", "#8a99a8", 4);
-      add("done-line", "done", "#aab6c0", 6);
-      add("main-case", "main", "#ffffff", 12);
-      add("main-line", "main", "#1769aa", 7);
-      // Camada exclusiva da navegação ativa: não altera a rota de pré-visualização nem o mapa-base.
-      add("nav-active-case", "nav-active", "#102a43", 14, 0.98);
-      add("nav-active-line", "nav-active", "#00a6ff", 8, 0.98);
-      m.on("click", "alts-line", (e) => {
-        const id = e.features?.[0]?.properties?.id as string | undefined;
-        if (id) latest.current.onPickRoute(id);
-      });
-      m.on("mouseenter", "alts-line", () => (m.getCanvas().style.cursor = "pointer"));
-      m.on("mouseleave", "alts-line", () => (m.getCanvas().style.cursor = ""));
-      ready.current = true;
-      setLoaded(true);
     });
+    m.on("click", "alts-line", (e) => {
+      const id = e.features?.[0]?.properties?.id as string | undefined;
+      if (id) latest.current.onPickRoute(id);
+    });
+    m.on("mouseenter", "alts-line", () => (m.getCanvas().style.cursor = "pointer"));
+    m.on("mouseleave", "alts-line", () => (m.getCanvas().style.cursor = ""));
     const unfollow = (e: { originalEvent?: unknown }) => {
       if (e.originalEvent && latest.current.navigating) latest.current.onUnfollow();
     };
@@ -209,7 +260,7 @@ export default function MapCanvas(props: Props) {
     m.on("touchmove", cancel);
 
     const sizes = new ResizeObserver(() => m.resize());
-    sizes.observe(box.current);
+    sizes.observe(container);
 
     let frame = 0;
     let lastTrim = 0;
@@ -237,11 +288,14 @@ export default function MapCanvas(props: Props) {
       }
       if (now - lastTrim > 700) {
         lastTrim = now;
-        (m.getSource("nav-active") as GeoJSONSource).setData(line(e.path.slice(at, e.path.length), "nav-active"));
+        (m.getSource("nav-active") as GeoJSONSource | undefined)?.setData(line(e.path.slice(at, e.path.length), "nav-active"));
       }
     };
     frame = requestAnimationFrame(loop);
-    return () => {
+    dispose = () => {
+      window.removeEventListener(MAP_UPDATED_EVENT, reload);
+      window.removeEventListener("online", reselect);
+      window.removeEventListener("offline", reselect);
       cancelAnimationFrame(frame);
       cancel();
       sizes.disconnect();
@@ -249,6 +303,17 @@ export default function MapCanvas(props: Props) {
       fallbackRequested.current = false;
       m.remove();
       map.current = null;
+      setCreated(false);
+      setLoaded(false);
+    };
+    };
+    // O mapa só é criado depois de saber se há pacote local, para não pedir nada à rede sem precisar.
+    void loadLocalMap().then((local) => {
+      if (!disposed) start(local);
+    });
+    return () => {
+      disposed = true;
+      dispose();
     };
   }, []);
 
@@ -257,27 +322,30 @@ export default function MapCanvas(props: Props) {
   // Modo 2D ou aéreo com relevo e edifícios.
   useEffect(() => {
     const m = map.current;
-    if (!m || !loaded) return;
+    if (!m || !loaded || !m.getLayer("buildings")) return;
       const aerial = view === "aerial";
       const physical = view === "physical";
       m.setLayoutProperty("buildings", "visibility", aerial ? "visible" : "none");
-      m.setLayoutProperty("hills", "visibility", aerial || physical ? "visible" : "none");
+      if (m.getLayer("hills")) m.setLayoutProperty("hills", "visibility", aerial || physical ? "visible" : "none");
       // O modo físico destaca o relevo em 2D; o modo aéreo mantém a perspectiva 3D.
-      m.setTerrain((aerial || physical) && !navigating ? { source: "dem", exaggeration: physical ? 1.35 : 1.15 } : null);
+      m.setTerrain((aerial || physical) && !navigating && m.getSource("dem") ? { source: "dem", exaggeration: physical ? 1.35 : 1.15 } : null);
       if (!navigating) m.easeTo({ pitch: aerial ? 58 : 0, bearing: aerial ? m.getBearing() || -24 : 0, duration: 600 });
-  }, [view, loaded, navigating]);
+  }, [view, loaded, navigating, styleEpoch]);
 
   // Rotas.
   useEffect(() => {
     const m = map.current;
-    if (!m || !loaded) return;
+    if (!m || !loaded || !m.getSource("alts")) return;
       const active = routes.find((r) => r.id === activeId);
       const alts = navigating ? [] : routes.filter((r) => r.id !== activeId);
       (m.getSource("alts") as GeoJSONSource).setData({ type: "FeatureCollection", features: alts.map((r) => line(r.coords, r.id)) });
       (m.getSource("main") as GeoJSONSource).setData(active && !navigating ? line(active.coords, active.id) : empty);
       (m.getSource("nav-active") as GeoJSONSource).setData(navigating && active ? line(active.coords, active.id) : empty);
       (m.getSource("done") as GeoJSONSource).setData(navigating && active ? line(active.coords, active.id) : empty);
-      if (active && !navigating) {
+      // Trocar o mapa-base redesenha a rota, mas não move a câmera de novo.
+      const sameRoute = fitted.current?.routes === routes && fitted.current.activeId === activeId;
+      fitted.current = { routes, activeId };
+      if (active && !navigating && !sameRoute) {
         const b = new maplibregl.LngLatBounds();
         for (const r of routes) for (let i = 0; i < r.coords.length; i += 8) b.extend(r.coords[i]);
         b.extend(active.coords[active.coords.length - 1]);
@@ -290,7 +358,7 @@ export default function MapCanvas(props: Props) {
           maxZoom: 16,
         });
       }
-  }, [routes, activeId, navigating, loaded]);
+  }, [routes, activeId, navigating, loaded, styleEpoch]);
 
   // Sem rota, o mapa acompanha a origem escolhida.
   const [oLng, oLat] = origin;
@@ -313,7 +381,7 @@ export default function MapCanvas(props: Props) {
       type: "FeatureCollection",
       features,
     });
-  }, [incidents, loaded]);
+  }, [incidents, loaded, styleEpoch]);
 
   // Radares OSM consultados somente para a geometria da rota ativa.
   useEffect(() => {
@@ -423,7 +491,7 @@ export default function MapCanvas(props: Props) {
       });
       put(el, [p.lng, p.lat], "bottom");
     }
-  }, [origin, destination, stops, incidents, pois, navigating]);
+  }, [origin, destination, stops, incidents, pois, navigating, created]);
 
   // Veículo.
   useEffect(() => {
@@ -439,7 +507,7 @@ export default function MapCanvas(props: Props) {
       vehicle.current = null;
       m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     };
-  }, [navigating, props.engine]);
+  }, [navigating, props.engine, created]);
 
   useEffect(() => {
     if (!hidden) map.current?.resize();
@@ -453,7 +521,8 @@ export default function MapCanvas(props: Props) {
     setOfflineBusy(true);
     setOfflineStatus("Preparando os mapas da área visível…");
     try {
-      const metadataUrl = "https://tiles.openfreemap.org/backup_planet/latest";
+      // Precisa ser o mesmo TileJSON do estilo, senão os blocos salvos nunca são lidos pelo mapa.
+      const metadataUrl = (mapStyle.sources.osm as { url: string }).url;
       const metadataResponse = await fetch(metadataUrl);
       if (!metadataResponse.ok) throw new Error("Não foi possível acessar o serviço de mapas.");
       const metadataCacheResponse = metadataResponse.clone();
@@ -462,7 +531,7 @@ export default function MapCanvas(props: Props) {
       if (!template) throw new Error("O provedor não informou os endereços dos mapas.");
       const bounds = m.getBounds();
       const tiles = new Set<string>();
-      for (let z = 10; z <= 16; z++) {
+      for (let z = 10; z <= 14; z++) { // o provedor publica tiles até o zoom 14
         const minX = tileX(bounds.getWest(), z);
         const maxX = tileX(bounds.getEast(), z);
         const minY = tileY(bounds.getNorth(), z);
@@ -505,12 +574,14 @@ export default function MapCanvas(props: Props) {
   // O MapLibre altera as classes do próprio contêiner, por isso ele fica isolado.
   return (
     <div className={`absolute inset-0 ${hidden ? "hidden" : ""}`} aria-label="Mapa" role="region">
-      <div ref={box} className="size-full" />
-      <div className="absolute right-3 top-3 z-10 flex max-w-[min(90%,22rem)] flex-col items-end gap-1">
-        <button type="button" className="rounded-xl border border-white/70 bg-panel px-3 py-2 text-xs font-bold text-ink shadow-lg disabled:opacity-60" onClick={() => void downloadVisibleArea()} disabled={!loaded || offlineBusy}>
+      <div ref={box} className="size-full" data-map-source={created ? (usingLocal ? "local" : "online") : "loading"} />
+      <div className="absolute bottom-10 left-3 z-10 flex max-w-[min(70%,22rem)] flex-col-reverse items-start gap-1">
+        {usingLocal ? (
+          <p className="rounded-lg bg-panel/95 px-2 py-1 text-xs font-semibold text-ink shadow">Mapa do aparelho · rotas exigem internet</p>
+        ) : <button type="button" className="rounded-xl border border-white/70 bg-panel px-3 py-2 text-xs font-bold text-ink shadow-lg disabled:opacity-60" onClick={() => void downloadVisibleArea()} disabled={!loaded || offlineBusy}>
           {offlineBusy ? "Salvando mapa…" : "Baixar área para offline"}
-        </button>
-        {offlineStatus && <p role="status" className="rounded-lg bg-panel/95 px-2 py-1 text-right text-xs text-ink shadow">{offlineStatus}</p>}
+        </button>}
+        {offlineStatus && <p role="status" className="rounded-lg bg-panel/95 px-2 py-1 text-xs text-ink shadow">{offlineStatus}</p>}
       </div>
     </div>
   );
