@@ -75,7 +75,11 @@ async function run() {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
 
-  const card = page.locator("li", { hasText: "PR, SC e RS" }).first();
+  const card = page.locator('[data-package-id="br-sul"]');
+  await card.waitFor({ state: "visible" });
+  await card.getByRole("button", { name: "Baixar mapa offline" }).waitFor({ state: "visible" }).catch(async () => {
+    throw new Error(`O pacote br-sul não apresentou o botão de download. Conteúdo da tela: ${(await page.locator("body").innerText()).slice(0, 3000)}`);
+  });
   const stored = () => page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const files = {};
