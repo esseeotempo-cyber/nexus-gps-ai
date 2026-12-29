@@ -21,7 +21,7 @@ export type RadarAlertProgress = RadarAlertNavigationState & { at: number; speed
 
 /** Calcula avisos de aproximação e excesso sem depender de APIs do navegador. */
 export function collectRadarAlertEvents(nav: RadarAlertProgress | null | undefined, radars: readonly RadarAlertRadar[], seen: Set<string>): RadarAlertEvent[] {
-  if (!shouldMonitorRadarAlerts(nav)) return [];
+  if (!nav || !shouldMonitorRadarAlerts(nav)) return [];
   const events: RadarAlertEvent[] = [];
   for (const radar of radars) {
     const distance = radar.at - nav.at;

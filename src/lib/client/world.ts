@@ -217,7 +217,7 @@ export class DriverWorld {
     this.kx = Math.max(1, 111320 * Math.cos((lat0 * Math.PI) / 180));
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
-    // Nenhuma malha da cena ativa castShadow/receiveShadow; evita passe de sombra desnecessário no Android.
+    // Sombras suaves limitadas às extrusões e ao solo para conter o custo no Android.
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
