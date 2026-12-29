@@ -2,6 +2,12 @@ name: Publish free South offline map
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - work/offline-pmtiles-2026-12-29
+    paths:
+      - '.github/workflows/publish-offline-south.yml'
+      - 'scripts/build-south-offline-map.sh'
 
 permissions:
   contents: write
