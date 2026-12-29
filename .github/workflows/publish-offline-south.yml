@@ -30,6 +30,17 @@ jobs:
       - name: Build PMTiles for PR, SC and RS
         run: bash scripts/build-south-offline-map.sh
 
+      - name: Validate generated PMTiles archive
+        shell: bash
+        run: |
+          FILE=".offline-data/br-sul.pmtiles"
+          test -s "$FILE"
+          test "$(head -c 7 "$FILE")" = "PMTiles"
+          SIZE="$(stat -c%s "$FILE")"
+          test "$SIZE" -gt 1000000
+          echo "PMTiles válido: $SIZE bytes"
+          sha256sum "$FILE"
+
       - name: Generate verified catalog entry
         id: metadata
         shell: bash
