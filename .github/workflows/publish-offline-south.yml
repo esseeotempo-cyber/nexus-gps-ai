@@ -1,0 +1,100 @@
+name: Publish free South offline map
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/offline-pmtiles-2026-12-29
+    paths:
+      - '.github/workflows/publish-offline-south.yml'
+      - 'scripts/build-south-offline-map.sh'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-south-offline-map
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: work/offline-pmtiles-2026-12-29
+          fetch-depth: 0
+
+      - name: Build PMTiles for PR, SC and RS
+        run: bash scripts/build-south-offline-map.sh
+
+      - name: Generate verified catalog entry
+        id: metadata
+        shell: bash
+        run: |
+          FILE=".offline-data/br-sul.pmtiles"
+          SIZE="$(stat -c%s "$FILE")"
+          SHA="$(sha256sum "$FILE" | awk '{print $1}')"
+          VERSION="$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}"
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/offline-south-current/br-sul.pmtiles"
+          export SIZE SHA VERSION URL
+          python3 - <<'PY'
+          import json, os
+          path = "public/catalog/manifest.json"
+          with open(path, encoding="utf-8") as f:
+              manifest = json.load(f)
+          pkg = next(p for p in manifest["packages"] if p["id"] == "br-sul")
+          size = int(os.environ["SIZE"])
+          sha = os.environ["SHA"]
+          version = os.environ["VERSION"]
+          pkg.update({
+              "name": "Região Sul · mapa vetorial offline (PR, SC e RS)",
+              "version": version,
+              "status": "available",
+              "sizeBytes": size,
+              "sha256": sha,
+              "files": {
+                  "mapTiles": {
+                      "url": os.environ["URL"],
+                      "sizeBytes": size,
+                      "sha256": sha,
+                      "format": "pmtiles"
+                  },
+                  "searchIndex": None,
+                  "routingGraph": None
+              },
+              "changelog": "Mapa vetorial OSM PMTiles da Região Sul para visualização offline após download e instalação no aparelho. Busca e roteamento offline não estão incluídos."
+          })
+          manifest["catalogVersion"] = version
+          from datetime import datetime, timezone
+          manifest["updatedAt"] = datetime.now(timezone.utc).isoformat()
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Commit catalog metadata to offline branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/catalog/manifest.json
+          git commit -m "chore(offline): publish verified South map catalog" || echo "Catalog unchanged"
+          git push origin HEAD:work/offline-pmtiles-2026-12-29
+
+      - name: Publish PMTiles as free GitHub Release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: offline-south-current
+          name: NEXUS GPS AI — Mapa offline Região Sul
+          body: |
+            Pacote PMTiles gerado automaticamente a partir do extrato OpenStreetMap da Região Sul.
+            Inclui visualização vetorial offline para Paraná, Santa Catarina e Rio Grande do Sul.
+            Não inclui grafo de roteamento nem busca offline.
+          files: .offline-data/br-sul.pmtiles
+          fail_on_unmatched_files: true
+          overwrite_files: true

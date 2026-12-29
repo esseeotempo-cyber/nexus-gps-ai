@@ -1,11 +1,21 @@
 name: Nexus GPS AI - APK Android
 
 on:
+  push:
+    branches:
+      - work/offline-pmtiles-2026-12-29
+    paths:
+      - ".github/workflows/android-apk.yml"
+      - "capacitor.config.ts"
+      - "mobile-shell/**"
+      - "package.json"
+      - "package-lock.json"
   workflow_dispatch:
     inputs:
       web_url:
         description: "URL HTTPS da versão web publicada do Nexus GPS AI"
-        required: true
+        required: false
+        default: "https://nexus-gps-ai-production.up.railway.app/"
         type: string
 
 permissions:
@@ -17,14 +27,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      CAPACITOR_SERVER_URL: ${{ inputs.web_url }}
+      CAPACITOR_SERVER_URL: ${{ inputs.web_url || 'https://nexus-gps-ai-production.up.railway.app/' }}
 
     steps:
       - name: Validar URL do servidor
         shell: bash
         run: |
           node -e "const u=new URL(process.env.CAPACITOR_SERVER_URL); if(u.protocol!=='https:') process.exit(1);"
-      
+
       - name: Baixar código
         uses: actions/checkout@v4
 
@@ -59,6 +69,15 @@ jobs:
           cd android
           chmod +x ./gradlew
           ./gradlew assembleDebug
+
+      - name: Validar APK e calcular SHA-256
+        shell: bash
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          file "$APK"
+          sha256sum "$APK"
+          stat -c "APK_SIZE_BYTES=%s" "$APK"
 
       - name: Publicar APK como artefato
         uses: actions/upload-artifact@v4

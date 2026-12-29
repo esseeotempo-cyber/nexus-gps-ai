@@ -1,6 +1,6 @@
 {
-  "catalogVersion": "2026.12.26",
-  "updatedAt": "2026-12-26T02:13:30.430Z",
+  "catalogVersion": "2026.12.29-2",
+  "updatedAt": "2026-12-29T16:59:33.550159+00:00",
   "region": "Sul",
   "attribution": "© OpenStreetMap contributors, ODbL 1.0",
   "packages": [
@@ -77,13 +77,13 @@
     },
     {
       "id": "br-sul",
-      "name": "Região Sul (PR, SC e RS)",
+      "name": "Região Sul · mapa vetorial offline (PR, SC e RS)",
       "region": "Sul",
       "state": "SUL",
-      "version": "0.0.0",
-      "status": "unavailable",
-      "sizeBytes": null,
-      "sha256": null,
+      "version": "2026.12.29-2",
+      "status": "available",
+      "sizeBytes": 493160804,
+      "sha256": "85f54ffe8a723a4689d1c74b81e6cc2be21f819e6a947ca2498ad1f2cc771385",
       "bounds": [
         -57.65,
         -33.75,
@@ -91,11 +91,16 @@
         -22.52
       ],
       "files": {
-        "mapTiles": null,
+        "mapTiles": {
+          "url": "https://github.com/esseeotempo-cyber/nexus-gps-ai/releases/download/offline-south-current/br-sul.pmtiles",
+          "sizeBytes": 493160804,
+          "sha256": "85f54ffe8a723a4689d1c74b81e6cc2be21f819e6a947ca2498ad1f2cc771385",
+          "format": "pmtiles"
+        },
         "searchIndex": null,
         "routingGraph": null
       },
-      "changelog": "Aguardando publicação dos assets OSM do PR, SC e RS no storage do Painel NEXUS."
+      "changelog": "Mapa vetorial OSM PMTiles da Região Sul para visualização offline após download e instalação no aparelho. Busca e roteamento offline não estão incluídos."
     }
   ]
 }

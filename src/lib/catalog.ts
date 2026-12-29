@@ -28,15 +28,20 @@ const offlinePackageSchema = z.object({
   changelog: z.string(),
 }).superRefine((pkg, ctx) => {
   if (pkg.status === "available") {
-    if (!pkg.sizeBytes || !pkg.sha256 || !pkg.files.searchIndex) {
-      ctx.addIssue({ code: "custom", message: "Pacote disponível precisa de tamanho, checksum e índice de busca." });
+    if (!pkg.sizeBytes || !pkg.sha256 || (!pkg.files.searchIndex && !pkg.files.mapTiles)) {
+      ctx.addIssue({ code: "custom", message: "Pacote disponível precisa de tamanho, checksum e mapa vetorial ou índice de busca." });
+    }
+    if (pkg.files.mapTiles && pkg.files.mapTiles.format !== "pmtiles") {
+      ctx.addIssue({ code: "custom", message: "O mapa vetorial precisa estar em PMTiles." });
     }
   }
 });
 
 export const catalogSchema = z.object({
   catalogVersion: z.string().min(1),
-  updatedAt: z.iso.datetime(),
+  // GitHub Actions publishes ISO timestamps with explicit offsets (+00:00).
+  // Accept both Z and offset-aware ISO-8601 values from the catalog pipeline.
+  updatedAt: z.iso.datetime({ offset: true }),
   region: z.literal("Sul"),
   attribution: z.string().min(1),
   packages: z.array(offlinePackageSchema).length(4),
