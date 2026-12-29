@@ -35,7 +35,6 @@ export const POST = handle(async (req: Request) => {
     const url = new URL("https://photon.komoot.io/api/");
     url.searchParams.set("q", query);
     url.searchParams.set("limit", "10");
-    url.searchParams.set("lang", "pt");
     response = await fetch(url, {
       headers: { "Accept": "application/json", "User-Agent": "NEXUS-GPS-AI/1.0 (OpenStreetMap place search)" },
       signal: AbortSignal.timeout(12000),
