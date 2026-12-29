@@ -818,7 +818,7 @@ export default function Navigator({
                 <button type="button" className="hud-btn" aria-label="Fotos reais da rua" aria-pressed={street} onClick={() => setStreet((v) => !v)}>
                   <Camera className="size-5" aria-hidden />
                 </button>
-                <button type="button" className="hud-btn" aria-label="Abrir copiloto" aria-pressed={copilot} onClick={() => setCopilot((v) => !v)}>
+                <button type="button" className="hud-btn" aria-label="Abrir a Muse, sua copiloto" aria-pressed={copilot} onClick={() => setCopilot((v) => !v)}>
                   <Mic className="size-5" aria-hidden />
                 </button>
               </div>
@@ -845,7 +845,7 @@ export default function Navigator({
                     <button type="button" className="hud-dock-btn" aria-label={settings.voice ? "Desligar voz" : "Ligar voz"} onClick={() => update({ voice: !settings.voice })}>
                       {settings.voice ? <Volume2 className="size-5" aria-hidden /> : <VolumeX className="size-5 text-amber" aria-hidden />}
                     </button>
-                    <button type="button" className="hud-dock-btn" aria-label="Falar com o copiloto" aria-pressed={copilot} onClick={() => setCopilot((v) => !v)}>
+                    <button type="button" className="hud-dock-btn" aria-label="Falar com a Muse" aria-pressed={copilot} onClick={() => setCopilot((v) => !v)}>
                       <Mic className="size-5" aria-hidden />
                     </button>
                     <button type="button" className="hud-dock-btn" aria-label="Comparar com fotos reais" aria-pressed={street} onClick={() => setStreet((v) => !v)}>

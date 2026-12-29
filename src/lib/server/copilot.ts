@@ -261,7 +261,7 @@ async function interpret(s: Session, message: string): Promise<string> {
   if (/^[\p{L}\d\s,.'-]{3,60}$/u.test(message.trim()) && t.split(/\s+/).length <= 4 && !/^(oi|ola|bom dia|boa tarde|boa noite|obrigad|ajuda|valeu|sim|nao|ok)/.test(t)) {
     return planRoute(s, message.trim());
   }
-  return "Posso traçar rotas, verificar alertas, analisar curvas à frente, achar postos, restaurantes e hotéis, informar o clima e a previsão de chegada. Por exemplo: \"Qual o melhor caminho para Criciúma sem pedágio?\"";
+  return "Oi, eu sou a Muse, sua copiloto. Posso traçar rotas, verificar alertas e radares, analisar curvas à frente, achar postos e restaurantes, e te dizer o clima e a hora de chegada. Tenta assim: \"me leva para Criciúma sem pedágio\".";
 }
 
 /* --------------------------- Modelo de linguagem --------------------------- */
@@ -345,15 +345,17 @@ type ChatMessage = {
 
 export type History = { role: "user" | "assistant"; content: string }[];
 
-const SYSTEM = `Você é o copiloto do NEXUS GPS AI. Responda em português do Brasil, em no máximo três frases curtas, próprias para serem ouvidas ao volante.
+const SYSTEM = `Você é a Muse, a copiloto pessoal do motorista dentro do NEXUS GPS. Você é calorosa, direta e um pouco bem-humorada, como uma amiga que conhece bem a estrada — nunca robótica nem formal demais.
+Responda em português do Brasil, em no máximo três frases curtas, próprias para serem ouvidas ao volante. Comece pela resposta, sem rodeio.
 Use sempre as ferramentas para rotas, alertas, lugares, curvas, clima, posição e tempo de chegada. Nunca invente trânsito, distâncias, endereços ou posições.
-Se a ferramenta avisar que não há trânsito ao vivo conectado, deixe isso claro. Não use formatação Markdown.`;
+Se a ferramenta avisar que não há trânsito ao vivo conectado, deixe isso claro com naturalidade. Se houver risco à frente (curva perigosa, acidente, interdição), avise primeiro, com calma e clareza.
+Não use formatação Markdown nem listas. Se não souber, diga que não sabe e ofereça o que você consegue consultar.`;
 
 async function askModel(s: Session, message: string, history: History, cfg: NonNullable<ReturnType<typeof llmConfig>>): Promise<string> {
   const messages: ChatMessage[] = [{ role: "system", content: SYSTEM }, ...history.slice(-8), { role: "user", content: message }];
   for (let turn = 0; turn < 4; turn++) {
     const data = await fetchJson<{ choices?: { message: ChatMessage }[] }>(`${cfg.url}/chat/completions`, {
-      body: { model: cfg.model, messages, tools: TOOLS, temperature: 0.2 },
+      body: { model: cfg.model, messages, tools: TOOLS },
       headers: { Authorization: `Bearer ${cfg.key}` },
       timeout: 40000,
     });
@@ -394,5 +396,5 @@ export async function askCopilot(
     }
   }
   const reply = await interpret(s, message);
-  return { reply, actions: s.actions, tools: [...new Set(s.tools)], engine: "Interpretador local" };
+  return { reply, actions: s.actions, tools: [...new Set(s.tools)], engine: "Muse (modo local)" };
 }

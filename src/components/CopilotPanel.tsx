@@ -1,6 +1,6 @@
 "use client";
 
-import { Mic, Send, X } from "lucide-react";
+import { Mic, Send, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/lib/client/api";
 import { fmtDistance, fmtDuration } from "@/lib/format";
@@ -119,21 +119,29 @@ export default function CopilotPanel({
   };
 
   return (
-    <section aria-label="Copiloto" className="sheet-in flex h-full flex-col bg-panel">
-      <header className="flex items-center justify-between border-b border-edge py-2 pr-2 pl-5">
-        <h2 className="text-lg font-bold">Copiloto</h2>
-        <button type="button" onClick={onClose} aria-label="Fechar copiloto" className="grid size-11 place-items-center rounded-full text-muted hover:bg-raised hover:text-ink">
+    <section aria-label="Muse, sua copiloto" className="sheet-in flex h-full flex-col bg-panel">
+      <header className="flex items-center justify-between border-b border-edge py-2 pr-2 pl-4">
+        <div className="flex items-center gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-cyan-300 via-sky-500 to-emerald-400 text-white shadow-[0_10px_24px_rgba(14,165,233,0.45)]" aria-hidden>
+            <Sparkles className="size-5" />
+          </span>
+          <div className="leading-tight">
+            <h2 className="text-lg font-bold">Muse</h2>
+            <p className="text-xs font-semibold text-muted">sua copiloto no NEXUS</p>
+          </div>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Fechar a Muse" className="grid size-11 place-items-center rounded-full text-muted hover:bg-raised hover:text-ink">
           <X className="size-6" aria-hidden />
         </button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-live="polite">
         {!messages.length && (
           <div>
-            <p className="mb-3 text-lg">Pergunte sobre a viagem. As respostas vêm de consultas reais ao mapa, às rotas e aos alertas.</p>
+            <p className="mb-3 text-lg">Oi! Eu sou a Muse. Pergunta sobre a viagem que eu consulto o mapa, as rotas, os radares e os alertas de verdade pra você.</p>
             <ul className="space-y-2">
               {EXAMPLES.map((e) => (
                 <li key={e}>
-                  <button type="button" onClick={() => ask(e)} className="min-h-11 w-full rounded-xl bg-raised px-4 py-2.5 text-left text-base hover:bg-edge">
+                  <button type="button" onClick={() => ask(e)} className="min-h-11 w-full rounded-full bg-raised px-5 py-2.5 text-left text-base hover:bg-edge">
                     {e}
                   </button>
                 </li>
@@ -195,10 +203,10 @@ export default function CopilotPanel({
           void ask(text);
         }}
       >
-        <button type="button" onClick={listen} aria-pressed={listening} aria-label={listening ? "Parar de ouvir" : "Falar com o copiloto"} className="hud-btn bg-raised aria-pressed:bg-danger">
+        <button type="button" onClick={listen} aria-pressed={listening} aria-label={listening ? "Parar de ouvir" : "Falar com a Muse"} className="hud-btn bg-raised aria-pressed:bg-danger">
           <Mic className="size-5" aria-hidden />
         </button>
-        <input aria-label="Pergunta ao copiloto" value={text} onChange={(e) => setText(e.target.value)} placeholder={listening ? "Ouvindo…" : "Para onde vamos?"} maxLength={500} className="field min-h-12" />
+        <input aria-label="Pergunta para a Muse" value={text} onChange={(e) => setText(e.target.value)} placeholder={listening ? "Ouvindo…" : "Fala comigo: para onde vamos?"} maxLength={500} className="field min-h-12" />
         <button type="submit" disabled={busy || !text.trim()} aria-label="Enviar" className="hud-btn bg-route text-night hover:bg-[#7cebf9] disabled:opacity-50">
           <Send className="size-5" aria-hidden />
         </button>
