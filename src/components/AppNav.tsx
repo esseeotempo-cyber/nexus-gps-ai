@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 const ITEMS = [
   { href: "/", label: "Mapa", Icon: Map },
   { href: "/lugares", label: "Lugares", Icon: MapPin },
-  { href: "/google-maps", label: "Google Maps", Icon: Search },
+  { href: "/google-maps", label: "Buscar locais", Icon: Search },
   { href: "/viagens", label: "Viagens", Icon: CalendarDays },
   { href: "/alertas", label: "Alertas", Icon: AlertTriangle },
   { href: "/mapas-offline", label: "Mapas Offline", Icon: Download },
