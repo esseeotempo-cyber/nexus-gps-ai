@@ -307,12 +307,25 @@ export default function MapCanvas(props: Props) {
       setLoaded(false);
     };
     };
-    // O mapa só é criado depois de saber se há pacote local, para não pedir nada à rede sem precisar.
+    // A renderização online não pode depender da leitura do OPFS: em alguns WebViews
+    // a enumeração do armazenamento local demora ou fica pendente. Inicia online
+    // imediatamente após um limite curto e aplica o pacote offline quando estiver pronto.
+    let started = false;
+    const boot = (local: LocalMap | null) => {
+      if (disposed || started) return;
+      started = true;
+      clearTimeout(bootTimer);
+      start(local);
+    };
+    const bootTimer = setTimeout(() => boot(null), 1200);
     void loadLocalMap().then((local) => {
-      if (!disposed) start(local);
-    });
+      if (disposed) return;
+      if (!started) boot(local);
+      else if (local) window.dispatchEvent(new Event(MAP_UPDATED_EVENT));
+    }).catch(() => boot(null));
     return () => {
       disposed = true;
+      clearTimeout(bootTimer);
       dispose();
     };
   }, []);
