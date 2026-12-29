@@ -48,22 +48,39 @@ const PIN = "grid size-8 place-items-center rounded-full border-2 border-white t
 
 function vehicleElement(): HTMLDivElement {
   const el = document.createElement("div");
-  el.className = "grid size-[76px] place-items-center pointer-events-none";
+  el.className = "grid size-[84px] place-items-center pointer-events-none";
   el.setAttribute("role", "img");
   el.setAttribute("aria-label", "Posição e direção do veículo");
-  // SVG inline: não depende de /vehicle-marker.svg nem de um arquivo raster embutido.
-  // A frente do carro aponta para o norte (topo); MapLibre aplica o heading do GPS.
-  el.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="76" height="76" viewBox="0 0 128 128" aria-hidden="true" style="display:block;width:76px;height:76px;overflow:visible;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))">
-    <circle cx="64" cy="64" r="57" fill="#102a43" fill-opacity=".22" stroke="#ffffff" stroke-opacity=".85" stroke-width="3"/>
-    <path d="M64 5 48 29h32L64 5Z" fill="#22d3ee" stroke="#083344" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M43 31 35 45 29 91q0 8 8 11l8 4h38l8-4q8-3 8-11l-6-46-8-14Z" fill="#e5edf5" stroke="#102a43" stroke-width="5" stroke-linejoin="round"/>
-    <path d="m45 38-7 15-4 35q0 6 6 8l5 2h38l5-2q6-2 6-8l-4-35-7-15Z" fill="#263d50"/>
-    <path d="m47 43 5-8h24l5 8 5 13H42Z" fill="#7dd3fc" stroke="#dff7ff" stroke-width="2"/>
-    <path d="m42 61 44 0 5 25q0 5-5 7H42q-5-2-5-7Z" fill="#8ca6b8" stroke="#dbeafe" stroke-width="2"/>
-    <path d="M43 100h42l-5 8H48Z" fill="#0f172a"/>
-    <path d="M35 53h8v13h-9Zm59 0h-8v13h9Z" fill="#fef3c7" stroke="#92400e" stroke-width="1.5"/>
-    <path d="M39 89h9v8h-9Zm50 0h-9v8h9Z" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.5"/>
-    <path d="M64 17v10" stroke="#083344" stroke-width="3" stroke-linecap="round"/>
+  // Carro visto de cima, desenhado em SVG: pintura azul metálica com
+  // degradê, vidros escuros, teto, rodas, espelhos e faróis. A frente
+  // aponta para o norte (topo); o MapLibre aplica o heading do GPS.
+  el.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 128 128" aria-hidden="true" style="display:block;width:84px;height:84px;overflow:visible;filter:drop-shadow(0 6px 8px rgba(2,12,32,.45))">
+    <defs>
+      <linearGradient id="paint" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#0369a1"/><stop offset=".28" stop-color="#38bdf8"/>
+        <stop offset=".52" stop-color="#bae6fd"/><stop offset=".78" stop-color="#0284c7"/>
+        <stop offset="1" stop-color="#075985"/>
+      </linearGradient>
+      <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#164e63"/><stop offset=".5" stop-color="#0b2536"/>
+        <stop offset="1" stop-color="#155e75"/>
+      </linearGradient>
+    </defs>
+    <ellipse cx="64" cy="104" rx="34" ry="9" fill="#020617" opacity=".28"/>
+    <path d="M64 2 50 24h28L64 2Z" fill="#facc15" stroke="#713f12" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="30" y="34" width="9" height="20" rx="4" fill="#111827"/>
+    <rect x="89" y="34" width="9" height="20" rx="4" fill="#111827"/>
+    <rect x="30" y="84" width="9" height="20" rx="4" fill="#111827"/>
+    <rect x="89" y="84" width="9" height="20" rx="4" fill="#111827"/>
+    <path d="M64 14c13 0 21 7 24 19l4 34c1 15-1 34-7 42-3 5-9 7-21 7s-18-2-21-7c-6-8-8-27-7-42l4-34c3-12 11-19 24-19Z" fill="url(#paint)" stroke="#082f49" stroke-width="3"/>
+    <path d="M45 44c2-8 8-13 19-13s17 5 19 13l3 13H42l3-13Z" fill="url(#glass)"/>
+    <path d="M43 60h42l2 22H41l2-22Z" fill="#0ea5e9" opacity=".9"/>
+    <path d="M45 64h38l1 14H44l1-14Z" fill="#7dd3fc" opacity=".55"/>
+    <path d="M42 86h44l-3 12c-1 4-6 6-19 6s-18-2-19-6l-3-12Z" fill="url(#glass)"/>
+    <path d="M38 38l-8 4 2 9 8-2M90 38l8 4-2 9-8-2" fill="#0369a1" stroke="#082f49" stroke-width="2"/>
+    <path d="M43 25c4-3 9-4 13-4M72 21c4 0 9 1 13 4" stroke="#fef9c3" stroke-width="5" stroke-linecap="round" fill="none"/>
+    <path d="M44 108h16M68 108h16" stroke="#ef4444" stroke-width="5" stroke-linecap="round"/>
+    <path d="M64 60v20" stroke="#e0f2fe" stroke-width="2" opacity=".5"/>
   </svg>`;
   return el;
 }
@@ -114,13 +131,13 @@ function addOverlays(m: MapLibre) {
       "buildings",
     );
   add("alts-case", "alts", "#ffffff", 10);
-  add("alts-line", "alts", "#8a99a8", 4);
+  add("alts-line", "alts", "#a78bfa", 4.5);
   add("done-line", "done", "#aab6c0", 6);
-  add("main-case", "main", "#ffffff", 12);
-  add("main-line", "main", "#1769aa", 7);
+  add("main-case", "main", "#082f49", 13);
+  add("main-line", "main", "#0ea5e9", 7.5);
   // Camada exclusiva da navegação ativa: não altera a rota de pré-visualização nem o mapa-base.
-  add("nav-active-case", "nav-active", "#102a43", 14, 0.98);
-  add("nav-active-line", "nav-active", "#00a6ff", 8, 0.98);
+  add("nav-active-case", "nav-active", "#082f49", 15, 0.98);
+  add("nav-active-line", "nav-active", "#06b6d4", 8.5, 0.98);
 }
 
 function tileX(lng: number, zoom: number) {
@@ -423,8 +440,9 @@ export default function MapCanvas(props: Props) {
     speedCameraMarkers.current = [];
     for (const camera of speedCameras) {
       const el = document.createElement("div");
-      el.className = "grid size-7 place-items-center rounded-full border-2 border-white bg-violet-700 text-sm font-black text-white shadow-lg";
-      el.textContent = "R";
+      el.className =
+        "grid min-w-9 place-items-center rounded-full border-[3px] border-red-600 bg-white px-1.5 py-1 text-[11px] leading-none font-black text-slate-900 shadow-[0_10px_24px_rgba(2,12,32,0.45)]";
+      el.textContent = camera.maxspeed ?? "📷";
       el.setAttribute("aria-label", camera.maxspeed
         ? `Radar de velocidade, limite ${camera.maxspeed}`
         : "Radar de velocidade");

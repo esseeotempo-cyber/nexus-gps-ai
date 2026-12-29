@@ -185,9 +185,14 @@ export async function incidentsIn(boxes: BBox[]): Promise<{ items: Incident[]; t
   };
   const ttKey = process.env.TOMTOM_API_KEY?.trim() || process.env["Tom tom apik"]?.trim();
   if (ttKey) provider("TomTom", () => Promise.all(boxes.map((b) => tomtom(b, ttKey))));
-  const wzUrl = process.env.WAZE_FEED_URL;
+  const wzUrl = process.env.WAZE_FEED_URL?.trim();
   if (wzUrl) provider("Waze for Cities", () => Promise.all(boxes.map((b) => waze(b, wzUrl))));
+  // Sem chave do TomTom nem feed do Waze não existe trânsito ao vivo: só os
+  // alertas da comunidade. O cliente usa isto para dizer a verdade na tela
+  // ("não configurado") em vez de fingir que consultou e não achou nada.
+  traffic.configured = Boolean(ttKey || wzUrl);
   await Promise.all(jobs);
+  traffic.updatedAt = new Date().toISOString();
   return { items: [...found.values()], traffic };
 }
 

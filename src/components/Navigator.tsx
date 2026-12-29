@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Camera, Crosshair, Eye, MessageCircle, Mic, Share2, Volume2, VolumeX } from "lucide-react";
+import { AlertTriangle, Building2, Camera, CarFront, Crosshair, Eye, Map as MapIcon, MessageCircle, Mic, Mountain, Share2, Volume2, VolumeX } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -19,7 +19,7 @@ import { TrailRecorder, calculateTrailStats, createGpx, parseGpx, readWaypoints,
 import AppNav from "./AppNav";
 import CopilotPanel, { type Message } from "./CopilotPanel";
 import Dialog from "./Dialog";
-import { ManeuverCard, RoadNotice, RouteRadar, SimulationBar, Speed, TripBar } from "./NavHud";
+import { ManeuverCard, RadarNotice, RoadNotice, RouteRadar, SimulationBar, Speed, TripBar } from "./NavHud";
 import RoutePlanner, { type SavedPlace } from "./RoutePlanner";
 import StreetPanel, { type StreetTarget } from "./StreetPanel";
 import WeatherAdvice from "./WeatherAdvice";
@@ -71,7 +71,9 @@ export default function Navigator({
   const [route, setRoute] = useState<RouteOption | null>(null);
   const [routeKey, setRouteKey] = useState(0);
   const [nav, setNav] = useState<NavState | null>(null);
-  const [speedCameras, setSpeedCameras] = useState<SpeedCamera[]>([]);
+  const [speedCameras, setSpeedCameras] = useState<SpeedCamera[] | null>(null);
+  const [liveIncidents, setLiveIncidents] = useState<Incident[] | null>(null);
+  const [liveTraffic, setLiveTraffic] = useState<TrafficStatus | null>(null);
   const [voiceOptions, setVoiceOptions] = useState<{ name: string; lang: string }[]>([]);
   const radarAlerts = useRef(new Set<string>());
   const trailRecorder = useRef(new TrailRecorder("car"));
@@ -155,7 +157,7 @@ export default function Navigator({
   // Alertas de radar usam a posição atual do motor, inclusive a posição simulada.
   useEffect(() => {
     if (!navigating || !nav) return;
-    for (const event of collectRadarAlertEvents(nav, speedCameras, radarAlerts.current)) {
+    for (const event of collectRadarAlertEvents(nav, speedCameras ?? [], radarAlerts.current)) {
       voice.current?.say(event.message, event.priority);
     }
   }, [navigating, nav, speedCameras]);
@@ -249,6 +251,40 @@ export default function Navigator({
       clearInterval(t);
     };
   }, [origin.lat, origin.lng, navigating]);
+
+
+  // Trânsito durante a navegação: antes os incidentes só vinham no cálculo
+  // inicial da rota e nunca eram atualizados dirigindo. Agora consulta as
+  // fontes a cada 75 s em torno da posição atual e funde com a rota.
+  useEffect(() => {
+    if (!navigating || !route) return;
+    let alive = true;
+    const path = new Path(route.coords);
+    const load = () => {
+      const pose = engine.current?.pose;
+      if (!pose) return;
+      api<{ items: Incident[]; traffic: TrafficStatus }>(`/api/incidents?lat=${pose.lat}&lng=${pose.lng}`)
+        .then((r) => {
+          if (!alive) return;
+          setLiveTraffic(r.traffic);
+          const onRoute = r.items
+            .map((item): Incident | null => {
+              const snapped = path.snap([item.lng, item.lat]);
+              return snapped.offset <= 140 ? { ...item, at: snapped.at } : null;
+            })
+            .filter((item): item is Incident => item !== null);
+          setLiveIncidents(onRoute);
+        })
+        .catch(() => {});
+    };
+    const first = setTimeout(load, 4000);
+    const t = setInterval(load, 75000);
+    return () => {
+      alive = false;
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, [navigating, route]);
 
   const locate = useCallback(() => {
     if (!("geolocation" in navigator)) {
@@ -356,6 +392,9 @@ export default function Navigator({
       );
       if (previous) e.inherit(previous);
       engine.current = e;
+      setLiveIncidents(null);
+      setLiveTraffic(null);
+      setSpeedCameras(null);
       setRoute(r);
       setRouteKey((k) => k + 1);
       setFollow(true);
@@ -720,7 +759,15 @@ export default function Navigator({
         : nav.status !== "active"
         ? "Aguardando GPS"
         : `GPS fundido ±${nav.accuracy} m`;
-  const mapIncidents = route ? route.incidents : (active?.incidents ?? (nearby.length ? nearby : NO_INCIDENTS));
+  const effectiveRoute = useMemo<RouteOption | null>(() => {
+    if (!route) return null;
+    if (!liveIncidents) return route;
+    const merged = new Map<string, Incident>();
+    for (const item of route.incidents) merged.set(item.id, item);
+    for (const item of liveIncidents) merged.set(item.id, item);
+    return { ...route, incidents: [...merged.values()].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)) };
+  }, [route, liveIncidents]);
+  const mapIncidents = effectiveRoute ? effectiveRoute.incidents : (active?.incidents ?? (nearby.length ? nearby : NO_INCIDENTS));
   const driver = navigating && settings.view === "driver";
   const modes = (navigating ? ["2d", "physical", "aerial", "driver"] : ["2d", "physical", "aerial"]) as ViewMode[];
   const shownView: ViewMode = !navigating && settings.view === "driver" ? "aerial" : settings.view;
@@ -781,39 +828,40 @@ export default function Navigator({
           {navigating && (
             <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-3 *:pointer-events-none lg:p-4">
               <div className="flex items-start justify-between gap-3">
-                <div className={`pointer-events-auto space-y-2 short:max-w-72 ${street ? "w-[min(23rem,calc(100%-7.5rem))]" : "w-[min(23rem,calc(100%-4.25rem))] tight:w-[min(23rem,calc(100%-7.5rem))]"}`}>
+                <div className={`pointer-events-auto space-y-2 short:max-w-72 ${street ? "w-[min(19.5rem,calc(100%-7.5rem))]" : "w-[min(23rem,calc(100%-4.25rem))] tight:w-[min(19.5rem,calc(100%-7.5rem))]"}`}>
                   <ManeuverCard nav={nav} compact />
-                  <RoadNotice nav={nav} route={route} />
-                  <GpsStatus nav={nav} compact onRetry={() => engine.current?.retryGps()} />
+                  <RadarNotice nav={nav} cameras={speedCameras} />
+                  <RoadNotice nav={nav} route={effectiveRoute ?? route} />
+                  {nav.mode !== "simulation" && <GpsStatus nav={nav} compact onRetry={() => engine.current?.retryGps()} />}
                 </div>
                 <div className="pointer-events-auto flex flex-col items-end gap-2">
                   <div className={`hidden ${street ? "xl:block" : "sm:block"}`}>
                     <ViewSwitch modes={modes} value={settings.view} onChange={(view) => update({ view })} />
                   </div>
-                  <div className={`gap-2 ${driver ? "grid grid-cols-2" : street ? "grid grid-cols-2" : "flex flex-col tight:grid tight:grid-cols-2"}`}>
-                    <button type="button" className={`hud-btn ${street ? "xl:hidden" : "sm:hidden"}`} aria-label={`Trocar visão. Atual: ${VIEW_MODES[settings.view]}`} onClick={() => update({ view: modes[(modes.indexOf(settings.view) + 1) % modes.length] })}>
+                  <div className="hud-glass flex flex-col items-center gap-0.5 rounded-full p-1">
+                    <button type="button" className={`hud-dock-btn ${street ? "xl:hidden" : "sm:hidden"}`} aria-label={`Trocar visão. Atual: ${VIEW_MODES[settings.view]}`} onClick={() => update({ view: modes[(modes.indexOf(settings.view) + 1) % modes.length] })}>
                       <span className="text-sm font-extrabold">{settings.view === "2d" ? "2D" : settings.view === "physical" ? "Físico" : settings.view === "aerial" ? "3D" : "Carro"}</span>
                     </button>
-                    <button type="button" className="hud-btn" aria-label={settings.voice ? "Desligar voz" : "Ligar voz"} onClick={() => update({ voice: !settings.voice })}>
+                    <button type="button" className="hud-dock-btn" aria-label={settings.voice ? "Desligar voz" : "Ligar voz"} onClick={() => update({ voice: !settings.voice })}>
                       {settings.voice ? <Volume2 className="size-5" aria-hidden /> : <VolumeX className="size-5 text-amber" aria-hidden />}
                     </button>
-                    <button type="button" className="hud-btn" aria-label="Falar com o copiloto" aria-pressed={copilot} onClick={() => setCopilot((v) => !v)}>
+                    <button type="button" className="hud-dock-btn" aria-label="Falar com o copiloto" aria-pressed={copilot} onClick={() => setCopilot((v) => !v)}>
                       <Mic className="size-5" aria-hidden />
                     </button>
-                    <button type="button" className="hud-btn" aria-label="Comparar com fotos reais" aria-pressed={street} onClick={() => setStreet((v) => !v)}>
+                    <button type="button" className="hud-dock-btn" aria-label="Comparar com fotos reais" aria-pressed={street} onClick={() => setStreet((v) => !v)}>
                       <Camera className="size-5" aria-hidden />
                     </button>
-                    <button type="button" className="hud-btn" aria-label={trailRecording ? "Parar e salvar gravação de trilha" : "Iniciar gravação de trilha"} aria-pressed={trailRecording} onClick={toggleTrailRecording}>
+                    <button type="button" className="hud-dock-btn" aria-label={trailRecording ? "Parar e salvar gravação de trilha" : "Iniciar gravação de trilha"} aria-pressed={trailRecording} onClick={toggleTrailRecording}>
                       <span className={`text-xs font-extrabold ${trailRecording ? "text-danger" : ""}`}>{trailRecording ? "REC ●" : "REC"}</span>
                     </button>
-                    <button type="button" className="hud-btn" aria-label="Registrar alerta" onClick={() => setDialog("report")}>
+                    <button type="button" className="hud-dock-btn" aria-label="Registrar alerta" onClick={() => setDialog("report")}>
                       <AlertTriangle className="size-5" aria-hidden />
                     </button>
-                    <button type="button" className="hud-btn" aria-label="Compartilhar chegada" onClick={() => setDialog("share")}>
+                    <button type="button" className="hud-dock-btn" aria-label="Compartilhar chegada" onClick={() => setDialog("share")}>
                       <Share2 className="size-5" aria-hidden />
                     </button>
                     {driver ? (
-                      <button type="button" className="hud-btn" aria-label={camera === "chase" ? "Câmera interna" : "Câmera atrás do carro"} aria-pressed={camera === "cockpit"} onClick={() => setCamera((c) => (c === "chase" ? "cockpit" : "chase"))}>
+                      <button type="button" className="hud-dock-btn" aria-label={camera === "chase" ? "Câmera interna" : "Câmera atrás do carro"} aria-pressed={camera === "cockpit"} onClick={() => setCamera((c) => (c === "chase" ? "cockpit" : "chase"))}>
                         <Eye className="size-5" aria-hidden />
                       </button>
                     ) : (
@@ -842,11 +890,11 @@ export default function Navigator({
                     </div>
                   )}
                 </div>
-                <div className="pointer-events-auto max-w-xl short:max-w-md">
-                  <TripBar nav={nav} route={route} destination={destination?.name ?? "destino"} source={sourceLabel} live={result?.traffic.live ?? null} onEnd={end} />
+                <div className="pointer-events-auto mx-auto w-full max-w-xl short:max-w-md">
+                  <TripBar nav={nav} route={effectiveRoute ?? route} destination={destination?.name ?? "destino"} source={sourceLabel} traffic={liveTraffic ?? result?.traffic ?? null} onEnd={end} />
                 </div>
                 {driver && !street && (
-                  <p className="w-fit rounded bg-night/75 px-2 py-0.5 text-xs text-muted short:hidden">
+                  <p className="mx-auto w-fit rounded-full bg-black/35 px-3 py-1 text-[10px] backdrop-blur font-medium text-slate-200 short:hidden">
                     Representação 3D, © OpenStreetMap, OpenFreeMap. Árvores, postes e faixas são ilustrativos.
                   </p>
                 )}
@@ -969,14 +1017,27 @@ export default function Navigator({
   }
 }
 
+const VIEW_ICONS = { "2d": MapIcon, physical: Mountain, aerial: Building2, driver: CarFront } as const;
+
 function ViewSwitch({ modes, value, onChange }: { modes: ViewMode[]; value: ViewMode; onChange: (v: ViewMode) => void }) {
   return (
-    <div role="group" aria-label="Modo do mapa" className="flex rounded-full bg-panel p-1 shadow-[0_3px_10px_rgba(12,16,42,0.45)]">
-      {modes.map((m) => (
-        <button key={m} type="button" aria-pressed={value === m} onClick={() => onChange(m)} className="h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap hover:bg-raised aria-pressed:bg-route aria-pressed:text-night">
-          {VIEW_MODES[m]}
-        </button>
-      ))}
+    <div role="group" aria-label="Modo do mapa" className="hud-glass flex rounded-full p-1.5">
+      {modes.map((m) => {
+        const Icon = VIEW_ICONS[m];
+        return (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={value === m}
+            onClick={() => onChange(m)}
+            className="flex h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold whitespace-nowrap text-slate-100 transition-all hover:bg-white/15 aria-pressed:bg-gradient-to-r aria-pressed:from-cyan-300 aria-pressed:to-sky-400 aria-pressed:text-[#06223d] aria-pressed:shadow-[0_8px_22px_rgba(56,189,248,0.45)] max-sm:px-2.5"
+          >
+            <Icon className="size-4 shrink-0" aria-hidden />
+            <span className="max-sm:hidden">{VIEW_MODES[m]}</span>
+            <span className="sm:hidden">{m === "2d" ? "2D" : m === "physical" ? "Físico" : m === "aerial" ? "3D" : "Carro"}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

@@ -10,21 +10,22 @@ const Z = 14;
 const KY = 110574;
 
 const C = {
-  // Realismo: tons dessaturados, sem roxo/amarelo dominante. Inspirado em satélite + render arquitetônico
-  ground: 0x777d80, // terreno neutro com leitura diurna
-  green: 0x789b72, // gramados e áreas verdes naturais
-  wood: 0x426b4b,
-  water: 0x6d9eae, // água azul natural
-  sidewalk: 0xaaaead, // calçadas em concreto
-  road: 0x4b5053, // asfalto urbano
-  bigRoad: 0x41484c,
-  service: 0x555b5e,
-  path: 0x8b8e88,
+  // Paleta viva de dia claro: verde fresco, água azul e asfalto grafite,
+  // para a cena 3D não parecer cinza/apagada.
+  ground: 0x7cab63, // terreno verde-acinzentado
+  green: 0x57b25e, // gramados vivos
+  wood: 0x2e7d46,
+  water: 0x1d9bd8, // água azul viva
+  sidewalk: 0xd8d3c3, // calçadas claras
+  road: 0x3d4348, // asfalto urbano
+  bigRoad: 0x343a40,
+  service: 0x4a5054,
+  path: 0xcbbfa3,
   line: 0xe8e8df, // sinalização viária branca
   yellow: 0xe5bd45, // amarelo de sinalização brasileira
   deckSide: 0x7d8290,
-  route: 0x1689d5, // azul de navegação de alto contraste
-  fog: 0xb8c4c8, // atmosfera diurna suave
+  route: 0x0284c7, // azul de navegação de alto contraste
+  fog: 0xcfe8f7, // atmosfera diurna azulada
 };
 
 type P2 = [number, number];
@@ -166,7 +167,7 @@ export type WorldFrame = {
 export class DriverWorld {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(56, 1, 0.3, 3000);
+  private camera = new THREE.PerspectiveCamera(64, 1, 0.3, 3000);
   private surface = new THREE.Group();
   private underground = new THREE.Group();
   private dynamic = new THREE.Group();
@@ -199,8 +200,8 @@ export class DriverWorld {
   private arrow: THREE.Mesh | null = null;
   private sign: { sprite: THREE.Sprite; text: string } | null = null;
   private pins: { sprite: THREE.Sprite; x: number; z: number }[] = [];
-  private camHeight = 5.6;
-  private camBack = 12;
+  private camHeight = 3.4;
+  private camBack = 8.8;
   private yaw = 0;
   private yawGoal = 0;
   private dragX: number | null = null;
@@ -221,23 +222,23 @@ export class DriverWorld {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.18;
     const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
     this.routeTexture = chevronTexture(maxAniso);
     this.mats = createMaterials(this.routeTexture, maxAniso);
     // Luz, céu e névoa sincronizados por horário do device.
     const hour = new Date().getHours();
-    const isNight = hour < 6 || hour > 19;
+    const isNight = hour < 6 || hour >= 20;
     const fogColor = isNight ? 0x202b38 : C.fog;
     this.scene.background = new THREE.Color(fogColor);
     this.scene.fog = new THREE.Fog(fogColor, 220, 1250);
     this.sky = buildSky(isNight);
     this.scene.add(this.sky, this.surface, this.underground, this.dynamic);
     const hemiTop = isNight ? 0x2a3450 : 0xeef4ff;
-    const hemiBottom = isNight ? 0x1a1e2e : 0xcad6e8;
-    const hemiIntensity = isNight ? 0.85 : 1.65;
+    const hemiBottom = isNight ? 0x1a1e2e : 0xb7d7a8;
+    const hemiIntensity = isNight ? 0.85 : 1.55;
     const sunColor = isNight ? 0x8da0ff : 0xfff2e0;
-    const sunIntensity = isNight ? 0.55 : 1.8;
+    const sunIntensity = isNight ? 0.55 : 2.5;
     const sunPos = isNight ? new THREE.Vector3(-80, 60, -40) : new THREE.Vector3(220, 380, 140);
     this.scene.add(new THREE.HemisphereLight(hemiTop, hemiBottom, hemiIntensity));
     const sun = new THREE.DirectionalLight(sunColor, sunIntensity);
@@ -245,7 +246,7 @@ export class DriverWorld {
     this.sun = sun;
     this.sunOffset.copy(sunPos);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(512, 512);
+    sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.camera.near = 1;
     sun.shadow.camera.far = 650;
     sun.shadow.camera.left = -220;
@@ -260,6 +261,7 @@ export class DriverWorld {
     this.scene.add(sun, sun.target);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), this.mats.ground);
     ground.receiveShadow = true;
+    ground.position.y = -0.08;
     ground.rotation.x = -Math.PI / 2;
     ground.renderOrder = 0;
     this.surface.add(ground);
@@ -329,7 +331,7 @@ export class DriverWorld {
     this.camera.aspect = w / h;
     this.camera.fov = w < h ? 64 : 52;
     // Sobe o carro na tela para o painel inferior não cobri-lo.
-    const lift = w < 640 ? 0.17 : h < 560 ? 0.14 : 0.05;
+    const lift = w < 640 ? 0.1 : h < 560 ? 0.08 : 0.04;
     this.camera.setViewOffset(w, h, 0, h * lift, w, h);
   }
 
@@ -510,14 +512,17 @@ export class DriverWorld {
     if (!layer) return;
     const walls = new Buf();
     const roofs = new Buf();
-    // Concreto, pedra clara e vidro frio: tons neutros que deixam a rota ciano se destacar.
+    // Fachadas claras e variadas (areia, salmão, azul-vidro, menta), como
+    // os prédios de uma cidade brasileira em dia de sol.
     const tints = [
-      [0.66, 0.66, 0.64],
-      [0.74, 0.72, 0.68],
-      [0.55, 0.58, 0.61],
-      [0.6, 0.67, 0.71],
-      [0.78, 0.76, 0.72],
-      [0.48, 0.53, 0.58],
+      [0.96, 0.88, 0.72],
+      [0.98, 0.78, 0.66],
+      [0.72, 0.84, 0.96],
+      [0.76, 0.92, 0.82],
+      [0.99, 0.93, 0.82],
+      [0.88, 0.80, 0.96],
+      [0.98, 0.84, 0.58],
+      [0.82, 0.90, 0.98],
     ];
     for (let i = 0; i < layer.length; i++) {
       const f = layer.feature(i);
@@ -1005,7 +1010,7 @@ export class DriverWorld {
       }
     }
     const buf = new Buf();
-    ribbon(buf, pts, 1.55, y.map((v) => v + 0.14), { s: from % 1000, scale: 6 });
+    ribbon(buf, pts, 0.95, y.map((v) => v + 0.14), { s: from % 1000, scale: 6 });
     this.addRoute(buf, this.mats.route, 12);
 
     for (const child of [...this.underground.children]) {
@@ -1223,13 +1228,13 @@ export class DriverWorld {
     this.car.group.rotation.y = -heading;
     this.car.wheels.forEach((w) => (w.rotation.x -= (pose.speed * safeDt) / 0.34));
     this.car.brake.emissiveIntensity = frame.braking ? 3.4 : 0.9;
-    this.car.halo.scale.setScalar((this.cameraMode === "cockpit" ? 0 : 0.72) + 0.04 * Math.sin(now / 480));
+    this.car.halo.scale.setScalar(this.cameraMode === "cockpit" ? 0 : 0.62);
 
     // Câmera dinâmica: sobe e recua perto da manobra para revelar o cruzamento.
     const close = next && next.distance < 130 && next.step.kind !== "arrive" ? 1 - next.distance / 130 : 0;
     const ease = 1 - Math.exp(-safeDt * 1.8);
-    this.camHeight += (6.2 + close * 3.2 - this.camHeight) * ease;
-    this.camBack += (14 + close * 3 + Math.min(5, pose.speed * 0.16) - this.camBack) * ease;
+    this.camHeight += (3.3 + close * 2.4 - this.camHeight) * ease;
+    this.camBack += (8.6 + close * 2.2 + Math.min(2.5, pose.speed * 0.09) - this.camBack) * ease;
     if (this.dragX === null) this.yawGoal *= Math.exp(-safeDt * 1.1);
     this.yaw += (this.yawGoal - this.yaw) * (1 - Math.exp(-safeDt * 10));
     const a = heading + this.yaw;
@@ -1241,7 +1246,7 @@ export class DriverWorld {
     } else {
       const roof = c.tunnel ? Math.min(4.2, this.camHeight) : this.camHeight;
       this.camera.position.set(-fx * this.camBack, c.y + roof, -fz * this.camBack);
-      this.camera.lookAt(fx * 15, c.y + 1.4, fz * 15);
+      this.camera.lookAt(fx * 24, c.y + 1.05, fz * 24);
     }
     this.sky.position.copy(this.camera.position);
     this.sky.visible = !c.tunnel;
@@ -1354,7 +1359,7 @@ function createMaterials(route: THREE.Texture, maxAniso = 8) {
   const { map, glow } = windowTextures(maxAniso);
   const asphalt = asphaltTexture(maxAniso);
   return {
-    ground: new THREE.MeshLambertMaterial({ color: C.ground, side: THREE.DoubleSide }),
+    ground: new THREE.MeshLambertMaterial({ map: groundTexture(maxAniso), side: THREE.DoubleSide }),
     green: flat(C.green),
     wood: flat(C.wood),
     water: flat(C.water),
@@ -1379,8 +1384,8 @@ function createMaterials(route: THREE.Texture, maxAniso = 8) {
     roof: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
     pole: new THREE.MeshLambertMaterial({ color: 0x8c939d }),
     lamp: new THREE.MeshBasicMaterial({ color: 0xffdfab }),
-    trunk: new THREE.MeshLambertMaterial({ color: 0x6b4f4a }),
-    leaf: new THREE.MeshLambertMaterial({ color: 0x477b50, flatShading: false }),
+    trunk: new THREE.MeshLambertMaterial({ color: 0x7a4a2b }),
+    leaf: new THREE.MeshLambertMaterial({ color: 0x2e8b3e, flatShading: true }),
     route: new THREE.MeshBasicMaterial({
       map: route,
       color: 0xffffff,
@@ -1399,6 +1404,28 @@ function createMaterials(route: THREE.Texture, maxAniso = 8) {
     tunnel: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
     tunnelLight: new THREE.MeshBasicMaterial({ color: 0xffe9c0, side: THREE.DoubleSide }),
   };
+}
+
+function groundTexture(maxAniso: number) {
+  const [canvas, ctx] = canvas2d(256, 256);
+  ctx.fillStyle = "#79a85e";
+  ctx.fillRect(0, 0, 256, 256);
+  let seed = 991;
+  for (let i = 0; i < 9000; i++) {
+    seed = (seed * 16807) % 2147483647;
+    const x = seed % 256;
+    seed = (seed * 16807) % 2147483647;
+    const y = seed % 256;
+    ctx.fillStyle = i % 4 ? `rgba(46,110,52,${0.05 + (seed % 60) / 400})` : `rgba(190,205,140,${0.05 + (seed % 50) / 500})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(420, 420);
+  texture.anisotropy = maxAniso;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
 
 function asphaltTexture(maxAniso: number) {
@@ -1446,8 +1473,16 @@ function windowTextures(maxAniso = 8) {
     base.fillRect(0, y * cell, size, 2);
     for (let x = 0; x < 16; x++) {
       const r = hash(x + 1, y * 3 + 2);
-      base.fillStyle = r > 0.5 ? "#7f8997" : "#6d7888";
+      base.fillStyle = "rgba(255,255,255,0.55)";
+      base.fillRect(x * cell + 8, y * cell + 9, cell - 16, cell - 14);
+      const glassGrad = base.createLinearGradient(x * cell, y * cell, x * cell + cell, y * cell + cell);
+      glassGrad.addColorStop(0, r > 0.5 ? "#3d5a6b" : "#54788c");
+      glassGrad.addColorStop(0.55, r > 0.5 ? "#6f97ab" : "#8fb4c6");
+      glassGrad.addColorStop(1, "#2e4656");
+      base.fillStyle = glassGrad;
       base.fillRect(x * cell + 10, y * cell + 11, cell - 20, cell - 18);
+      base.fillStyle = "rgba(255,255,255,0.35)";
+      base.fillRect(x * cell + cell / 2 - 1, y * cell + 11, 2, cell - 18);
       // Só poucas janelas acesas, em tons quentes e suaves.
       if (r > 0.955) {
         glow.fillStyle = r > 0.985 ? "#e6c799" : "#a68f72";
@@ -1467,19 +1502,21 @@ function windowTextures(maxAniso = 8) {
 
 function chevronTexture(maxAniso = 8) {
   const [c, g] = canvas2d(128, 256);
-  g.fillStyle = "rgba(47,220,242,0.82)";
+  const grad = g.createLinearGradient(0, 0, 128, 0);
+  grad.addColorStop(0, "rgba(2,132,199,0.82)");
+  grad.addColorStop(0.5, "rgba(14,165,233,0.94)");
+  grad.addColorStop(1, "rgba(6,182,212,0.82)");
+  g.fillStyle = grad;
   g.fillRect(0, 0, 128, 256);
   g.fillStyle = "rgba(255,255,255,0.95)";
   g.fillRect(0, 0, 6, 256);
   g.fillRect(122, 0, 6, 256);
-  g.strokeStyle = "rgba(255,255,255,0.9)";
-  g.lineWidth = 20;
-  g.lineJoin = "miter";
-  g.beginPath();
-  g.moveTo(24, 168);
-  g.lineTo(64, 108);
-  g.lineTo(104, 168);
-  g.stroke();
+  const streak = g.createLinearGradient(0, 0, 128, 0);
+  streak.addColorStop(0, "rgba(255,255,255,0)");
+  streak.addColorStop(0.5, "rgba(255,255,255,0.34)");
+  streak.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = streak;
+  g.fillRect(34, 0, 60, 256);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -1555,13 +1592,13 @@ function buildSky(isNight = false): THREE.Mesh {
       void main(){
         vec3 n = normalize(d);
         float h = clamp(n.y, 0.0, 1.0);
-        vec3 low = mix(vec3(0.55, 0.46, 0.44), vec3(0.11, 0.14, 0.22), uNight);
-        vec3 mid = mix(vec3(0.28, 0.36, 0.48), vec3(0.06, 0.09, 0.18), uNight);
-        vec3 top = mix(vec3(0.13, 0.21, 0.34), vec3(0.02, 0.04, 0.09), uNight);
+        vec3 low = mix(vec3(0.62, 0.84, 0.97), vec3(0.11, 0.14, 0.22), uNight);
+        vec3 mid = mix(vec3(0.35, 0.68, 0.95), vec3(0.06, 0.09, 0.18), uNight);
+        vec3 top = mix(vec3(0.05, 0.38, 0.82), vec3(0.02, 0.04, 0.09), uNight);
         vec3 c = mix(low, mid, smoothstep(0.0, 0.24, h));
         c = mix(c, top, smoothstep(0.22, 0.78, h));
         float west = max(0.0, -n.x);
-        c += vec3(0.55, 0.30, 0.12) * pow(west, 3.5) * exp(-h * 8.0) * (1.0 - uNight);
+        c += vec3(0.35, 0.22, 0.06) * pow(west, 3.5) * exp(-h * 8.0) * (1.0 - uNight);
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -1617,8 +1654,8 @@ function buildCockpit() {
 
 function buildCar() {
   const group = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color: 0xc7d5e2, roughness: 0.28, metalness: 0.42, emissive: 0x202833, emissiveIntensity: 0.12 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x172636, roughness: 0.18, metalness: 0.32 });
+  const paint = new THREE.MeshPhysicalMaterial({ color: 0x0284c7, roughness: 0.22, metalness: 0.25, clearcoat: 0.85, clearcoatRoughness: 0.18, emissive: 0x082f49, emissiveIntensity: 0.18 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x0b2536, roughness: 0.08, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.06 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x101318, roughness: 0.78 });
   const trim = new THREE.MeshStandardMaterial({ color: 0x343a41, roughness: 0.45, metalness: 0.35 });
   const chrome = new THREE.MeshStandardMaterial({ color: 0x9ba8b2, roughness: 0.25, metalness: 0.8 });
@@ -1636,15 +1673,15 @@ function buildCar() {
     group.add(mesh);
     return mesh;
   };
-  extrude([[-2.14, 0.43], [2.08, 0.43], [2.19, 0.57], [2.1, 0.78], [1.83, 0.91], [0.75, 1.0], [-1.6, 0.98], [-2.08, 0.88], [-2.2, 0.62]], 1.82, 0.15, paint);
-  extrude([[-1.62, 0.96], [0.7, 0.98], [0.54, 1.29], [0.28, 1.38], [-1.12, 1.35], [-1.53, 1.13]], 1.58, 0.08, glass);
-  extrude([[-1.05, 1.38], [0.3, 1.4], [0.16, 1.48], [-0.94, 1.48]], 1.42, 0.05, paint);
+  extrude([[-2.02, 0.38], [1.96, 0.38], [2.1, 0.5], [2.08, 0.7], [1.86, 0.86], [1.15, 0.96], [0.35, 1.0], [-1.3, 1.0], [-1.88, 0.98], [-2.06, 0.82], [-2.08, 0.55]], 1.76, 0.26, paint);
+  extrude([[-1.92, 0.97], [0.78, 0.98], [0.6, 1.26], [0.28, 1.42], [-1.05, 1.44], [-1.62, 1.3], [-1.9, 1.08]], 1.56, 0.18, glass);
+  extrude([[-1.18, 1.41], [0.3, 1.42], [0.14, 1.52], [-1.02, 1.52]], 1.4, 0.12, paint);
 
   const wheels: THREE.Mesh[] = [];
   const tire = new THREE.CylinderGeometry(0.34, 0.34, 0.25, 24).rotateZ(Math.PI / 2);
   const rim = new THREE.CylinderGeometry(0.205, 0.205, 0.265, 16).rotateZ(Math.PI / 2);
-  for (const x of [-0.84, 0.84])
-    for (const z of [-1.38, 1.38]) {
+  for (const x of [-0.8, 0.8])
+    for (const z of [-1.28, 1.28]) {
       const w = new THREE.Mesh(tire, dark);
       w.position.set(x, 0.34, z);
       w.renderOrder = 25;
@@ -1661,26 +1698,63 @@ function buildCar() {
     group.add(mesh);
   };
   for (const s of [-1, 1]) {
-    part(0.42, 0.14, 0.07, s * 0.65, 0.78, 2.12, brake);
-    part(0.42, 0.12, 0.07, s * 0.64, 0.72, -2.1, lamp);
-    part(0.14, 0.18, 0.48, s * 0.92, 1.03, -0.38, paint);
-    part(0.42, 0.045, 1.15, s * 0.92, 0.57, 0, trim);
+    part(0.46, 0.13, 0.08, s * 0.6, 0.9, 2.04, brake);
+    part(0.08, 0.11, 0.34, s * 0.86, 0.9, 1.88, brake);
+    part(0.44, 0.11, 0.08, s * 0.6, 0.76, -2.04, lamp);
+    part(0.14, 0.18, 0.44, s * 0.88, 1.06, -0.42, paint);
+    part(0.42, 0.045, 1.15, s * 0.88, 0.57, 0, trim);
   }
   // Para-choques, grade frontal discreta e molduras laterais.
-  part(1.48, 0.16, 0.1, 0, 0.52, -2.12, trim);
-  part(0.62, 0.22, 0.045, 0, 0.66, -2.17, dark);
-  part(1.48, 0.13, 0.1, 0, 0.52, 2.12, trim);
-  part(0.62, 0.09, 0.07, 0, 0.77, 2.13, brake);
-  for (const x of [-0.24, 0, 0.24]) part(0.035, 0.16, 0.025, x, 0.67, -2.2, chrome);
-  for (const x of [-0.35, 0.35]) part(0.24, 0.035, 0.04, x, 0.48, -2.18, lamp);
+  part(1.42, 0.16, 0.1, 0, 0.5, -2.05, trim);
+  part(0.86, 0.2, 0.045, 0, 0.64, -2.09, dark);
+  part(1.42, 0.15, 0.1, 0, 0.5, 2.04, trim);
+  part(0.5, 0.16, 0.04, 0, 0.68, 2.08, new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }));
+  part(1.05, 0.045, 0.03, 0, 0.72, -2.11, chrome);
+  for (const x of [-0.35, 0.35]) part(0.24, 0.035, 0.04, x, 0.46, -2.1, lamp);
+
+  // Detalhes que tiram o aspecto "caixa": aerofólio, antena tubarão,
+  // maçanetas, soleiras, escapamento e barra de luz traseira contínua.
+  part(1.3, 0.05, 0.3, 0, 1.46, 1.62, paint);
+  for (const s of [-1, 1]) {
+    part(0.07, 0.12, 0.18, s * 0.52, 1.38, 1.58, trim);
+    part(0.03, 0.035, 0.28, s * 0.9, 0.88, -0.55, chrome);
+    part(0.03, 0.035, 0.28, s * 0.9, 0.88, 0.5, chrome);
+    part(0.05, 0.1, 1.8, s * 0.89, 0.4, 0, dark);
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.16, 14).rotateX(Math.PI / 2), chrome);
+    exhaust.position.set(s * 0.55, 0.32, 2.1);
+    exhaust.renderOrder = 26;
+    group.add(exhaust);
+  }
+  // Gravata dourada da Chevrolet na tampa e na grade.
+  part(0.5, 0.035, 0.03, -0.18, 1.06, 1.98, dark);
+  for (const s of [-1, 1]) part(0.22, 0.05, 0.04, s * 0.62, 0.44, 2.07, brake);
+  const bowtie = new THREE.MeshStandardMaterial({ color: 0xd4a017, roughness: 0.3, metalness: 0.65 });
+  part(0.2, 0.07, 0.03, 0, 0.9, 2.09, bowtie);
+  part(0.2, 0.07, 0.03, 0, 0.72, -2.13, bowtie);
+  const fin = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.24, 4), paint);
+  fin.position.set(0, 1.6, 0.85);
+  fin.rotation.y = Math.PI / 4;
+  fin.scale.set(0.45, 1, 1.6);
+  fin.renderOrder = 26;
+  group.add(fin);
+  // Raios das rodas.
+  for (const x of [-0.94, 0.94])
+    for (const z of [-1.28, 1.28])
+      for (let i = 0; i < 5; i++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, 0.055), chrome);
+        spoke.position.set(x, 0.34, z);
+        spoke.rotation.x = (i / 5) * Math.PI * 2;
+        spoke.renderOrder = 27;
+        group.add(spoke);
+      }
 
   const halo = new THREE.Mesh(
     new THREE.RingGeometry(2.75, 2.98, 48).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: C.route, transparent: true, opacity: 0.24, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: C.route, transparent: true, opacity: 0.14, depthWrite: false }),
   );
   const shade = new THREE.Mesh(
-    new THREE.CircleGeometry(2.75, 40).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x152b3a, transparent: true, opacity: 0.18, depthWrite: false }),
+    new THREE.CircleGeometry(2.25, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x152b3a, transparent: true, opacity: 0.13, depthWrite: false }),
   );
   shade.position.y = 0.16;
   halo.position.y = 0.17;

@@ -400,11 +400,11 @@ export default function RoutePlanner({
                       ))
                     : [
                         <Chip key="off" dot="bg-muted">
-                          trânsito ao vivo off
+                          {result.traffic.configured === false ? "trânsito ao vivo não configurado" : "trânsito ao vivo indisponível"}
                         </Chip>,
                       ]}
-                  <Chip dot="bg-ok">Comunidade NEXUS</Chip>
-                  {result.traffic.failed.map((t) => (
+                  <Chip dot={result.traffic.failed.includes("Comunidade NEXUS") ? "bg-danger" : "bg-ok"}>Comunidade NEXUS</Chip>
+                  {result.traffic.failed.filter((t) => t !== "Comunidade NEXUS").map((t) => (
                     <Chip key={t} dot="bg-danger">
                       {t} sem resposta
                     </Chip>

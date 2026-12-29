@@ -47,5 +47,13 @@ export const POST = handle(async (req: Request) => {
       at: snapped.at,
     });
   }
-  return Response.json([...unique.values()].sort((a, b) => a.at - b.at));
+  // Radares dos dois sentidos costumam ser dois nós a poucos metros um do
+  // outro no OSM. Na mesma rota isso virava marcador e aviso duplicados:
+  // mantém só um por trecho curto com o mesmo limite.
+  const sorted = [...unique.values()].sort((a, b) => a.at - b.at);
+  const deduped = sorted.filter(
+    (camera, index) =>
+      index === 0 || camera.at - sorted[index - 1].at > 35 || camera.maxspeed !== sorted[index - 1].maxspeed,
+  );
+  return Response.json(deduped);
 });

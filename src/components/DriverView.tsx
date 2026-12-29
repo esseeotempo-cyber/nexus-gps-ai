@@ -72,12 +72,12 @@ export default function DriverView({
   }, [camera, routeKey]);
 
   return (
-    <div className="absolute inset-0 bg-night">
+    <div className="absolute inset-0 bg-gradient-to-b from-sky-300 via-sky-100 to-emerald-100">
       <canvas ref={canvas} key={routeKey} className="size-full cursor-grab touch-none active:cursor-grabbing" aria-label="Visão 3D do motorista" />
       {status !== "ready" && (
-        <div role="status" className="absolute inset-x-6 top-1/2 mx-auto max-w-sm -translate-y-1/2 rounded-xl border border-white/10 bg-panel/95 px-5 py-4 text-center text-base shadow-2xl backdrop-blur">
+        <div role="status" className="hud-glass absolute inset-x-6 top-[38%] mx-auto max-w-xs rounded-[1.5rem] px-5 py-4 text-center text-sm font-semibold text-white">
           {status === "loading" && "Montando a cidade em 3D…"}
-          {status === "error" && <><p>Não foi possível carregar o cenário 3D agora.</p><button type="button" className="mt-3 rounded-lg bg-sky-500 px-4 py-2 text-sm font-bold text-slate-950" onClick={() => { const pose = engine.current?.pose; if (pose) world.current?.retryTiles([pose.lng, pose.lat]); }}>Tentar novamente</button></>}
+          {status === "error" && <><p>Não foi possível carregar o cenário 3D agora.</p><button type="button" className="mt-3 rounded-full bg-gradient-to-r from-cyan-300 to-sky-400 px-5 py-2.5 text-sm font-extrabold text-[#06223d] shadow-lg" onClick={() => { const pose = engine.current?.pose; if (pose) world.current?.retryTiles([pose.lng, pose.lat]); }}>Tentar novamente</button></>}
           {status === "unsupported" && "Este aparelho não oferece WebGL. Use o mapa 2D."}
         </div>
       )}
