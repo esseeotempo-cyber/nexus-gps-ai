@@ -78,7 +78,10 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (!sameOrigin) {
-    event.respondWith(cacheFirst(request, PACKAGE_CACHE).catch(() => Response.error()));
+    event.respondWith((async () => {
+      const cached = await (await caches.open(PACKAGE_CACHE)).match(request, { ignoreVary: true });
+      return cached || fetch(request);
+    })());
     return;
   }
 
