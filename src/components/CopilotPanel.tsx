@@ -42,6 +42,9 @@ export default function CopilotPanel({
   onClose,
   messages,
   setMessages,
+  assumes,
+  onAssumesChange,
+  initialCommand,
 }: {
   getContext: () => unknown;
   navigating: boolean;
@@ -53,6 +56,10 @@ export default function CopilotPanel({
   onClose: () => void;
   messages: Message[];
   setMessages: (fn: (m: Message[]) => Message[]) => void;
+  /** Muse no comando: aplica rotas e ações sem pedir confirmação. */
+  assumes: boolean;
+  onAssumesChange: (v: boolean) => void;
+  initialCommand?: string;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -64,6 +71,14 @@ export default function CopilotPanel({
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [messages, busy]);
+  const sentInitial = useRef(false);
+  useEffect(() => {
+    if (initialCommand && !sentInitial.current) {
+      sentInitial.current = true;
+      void ask(initialCommand);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialCommand]);
   useEffect(() => () => rec.current?.stop(), []);
 
   const ask = async (question: string) => {
@@ -77,8 +92,9 @@ export default function CopilotPanel({
       const r = await api<CopilotReply>("/api/copilot", { body: { message, context: getContext(), history } });
       setMessages((m) => [...m, { role: "assistant", content: r.reply, tools: r.tools, engine: r.engine, actions: r.actions }]);
       speak(r.reply);
-      // Durante a navegação, trocar de rota exige confirmação do motorista.
-      r.actions.filter((a) => !(navigating && a.type === "routes")).forEach(onAction);
+      // No comando, a Muse assume o app e aplica tudo; fora dele, trocar
+      // de rota durante a navegação exige confirmação do motorista.
+      r.actions.filter((a) => assumes || !(navigating && a.type === "routes")).forEach(onAction);
     } catch (err) {
       setMessages((m) => [...m, { role: "assistant", content: errorText(err), error: true }]);
     } finally {
@@ -134,6 +150,22 @@ export default function CopilotPanel({
           <X className="size-6" aria-hidden />
         </button>
       </header>
+      <div className="flex items-center justify-between gap-3 border-b border-edge px-4 py-2.5">
+        <p className="text-sm font-semibold">
+          {assumes ? "Muse no comando do app" : "Muse assume o app"}
+          <span className="block text-xs font-medium text-muted">{assumes ? "Eu traço, troco a rota e resolvo sem te interromper." : "Liga aqui e eu executo direto, sem pedir confirmação."}</span>
+        </p>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={assumes}
+          aria-label="Muse assume o app"
+          onClick={() => onAssumesChange(!assumes)}
+          className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${assumes ? "bg-gradient-to-r from-cyan-400 to-emerald-400" : "bg-raised"}`}
+        >
+          <span className={`absolute top-1 size-6 rounded-full bg-white shadow transition-all ${assumes ? "left-7" : "left-1"}`} />
+        </button>
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-live="polite">
         {!messages.length && (
           <div>
@@ -165,7 +197,7 @@ export default function CopilotPanel({
                 </p>
               )}
               {m.actions?.map((a, j) => {
-                if (a.type === "routes" && navigating)
+                if (a.type === "routes" && navigating && !assumes)
                   return (
                     <button key={j} type="button" onClick={() => onUseRoute(a)} className="btn-primary mt-2">
                       Trocar para esta rota ({fmtDuration(a.result.routes[0].duration + a.result.routes[0].delay)})

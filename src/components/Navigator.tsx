@@ -89,6 +89,9 @@ export default function Navigator({
   const [follow, setFollow] = useState(true);
   const [camera, setCamera] = useState<CameraMode>("chase");
   const [copilot, setCopilot] = useState(false);
+  const [museAssumes, setMuseAssumes] = useState(() => typeof window !== "undefined" && window.localStorage.getItem("nexus-muse-assume") === "1");
+  const [museCommand, setMuseCommand] = useState("");
+  const [museField, setMuseField] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [street, setStreet] = useState(false);
   const [dialog, setDialog] = useState<"report" | "share" | null>(null);
@@ -902,6 +905,31 @@ export default function Navigator({
             </div>
           )}
 
+          {!copilot && (
+            <form
+              className="hud-glass absolute top-[4.25rem] left-1/2 z-20 flex w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 items-center gap-2 rounded-full py-1.5 pr-1.5 pl-4 short:hidden"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setMuseCommand(museField.trim());
+                setMuseField("");
+                setCopilot(true);
+              }}
+            >
+              <span className="size-2 shrink-0 rounded-full bg-emerald-300 shadow-[0_0_10px_rgba(110,231,183,0.9)]" aria-hidden />
+              <input
+                aria-label="Campo da Muse: peça e ela assume o app"
+                value={museField}
+                onChange={(e) => setMuseField(e.target.value)}
+                placeholder={museAssumes ? "Muse no comando: para onde vamos?" : "Muse, assume aí: para onde vamos?"}
+                maxLength={500}
+                className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-white outline-none placeholder:text-slate-300"
+              />
+              <button type="submit" className="shrink-0 rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 px-3.5 py-1.5 text-sm font-extrabold text-[#06223d]">
+                Assumir
+              </button>
+            </form>
+          )}
+
           {copilot && (
             <div className="absolute inset-x-0 bottom-0 z-30 h-[72%] overflow-hidden rounded-t-2xl shadow-[0_-6px_18px_rgba(12,16,42,0.45)] sm:inset-y-0 sm:left-auto sm:h-full sm:w-96 sm:rounded-none">
               <CopilotPanel
@@ -915,6 +943,12 @@ export default function Navigator({
                 onClose={() => setCopilot(false)}
                 messages={messages}
                 setMessages={setMessages}
+                assumes={museAssumes}
+                onAssumesChange={(v) => {
+                  setMuseAssumes(v);
+                  window.localStorage.setItem("nexus-muse-assume", v ? "1" : "0");
+                }}
+                initialCommand={museCommand}
               />
             </div>
           )}
