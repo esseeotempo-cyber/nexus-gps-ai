@@ -171,6 +171,8 @@ export class DriverWorld {
   private underground = new THREE.Group();
   private dynamic = new THREE.Group();
   private sky: THREE.Mesh;
+  private sun: THREE.DirectionalLight | null = null;
+  private sunOffset = new THREE.Vector3();
   private car: ReturnType<typeof buildCar>;
   private cockpit: THREE.Group;
   private tiles = new Map<string, Tile>();
@@ -216,7 +218,8 @@ export class DriverWorld {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
     // Nenhuma malha da cena ativa castShadow/receiveShadow; evita passe de sombra desnecessário no Android.
-    this.renderer.shadowMap.enabled = false;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
@@ -239,17 +242,24 @@ export class DriverWorld {
     this.scene.add(new THREE.HemisphereLight(hemiTop, hemiBottom, hemiIntensity));
     const sun = new THREE.DirectionalLight(sunColor, sunIntensity);
     sun.position.copy(sunPos);
+    this.sun = sun;
+    this.sunOffset.copy(sunPos);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 800;
-    sun.shadow.camera.left = -400;
-    sun.shadow.camera.right = 400;
-    sun.shadow.camera.top = 400;
-    sun.shadow.camera.bottom = -400;
-    sun.shadow.bias = -0.0005;
-    this.scene.add(sun);
+    sun.shadow.mapSize.set(512, 512);
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 650;
+    sun.shadow.camera.left = -220;
+    sun.shadow.camera.right = 220;
+    sun.shadow.camera.top = 220;
+    sun.shadow.camera.bottom = -220;
+    sun.shadow.bias = -0.0002;
+    sun.shadow.normalBias = 0.025;
+    sun.shadow.radius = 3;
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.target.position.set(0, 0, 0);
+    this.scene.add(sun, sun.target);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), this.mats.ground);
+    ground.receiveShadow = true;
     ground.rotation.x = -Math.PI / 2;
     ground.renderOrder = 0;
     this.surface.add(ground);
@@ -446,6 +456,9 @@ export class DriverWorld {
     const g = buf.geometry();
     if (!g) return;
     const mesh = new THREE.Mesh(g, material);
+    const building = material === this.mats.wall || material === this.mats.roof;
+    mesh.castShadow = building;
+    mesh.receiveShadow = building || material === this.mats.ground;
     mesh.renderOrder = order;
     group.add(mesh);
   }
@@ -1180,6 +1193,11 @@ export class DriverWorld {
     }
     for (const o of this.dynamic.children) if (o.userData.route) o.position.set(-c.x, 0, -c.z);
     this.underground.position.set(-c.x, 0, -c.z);
+    if (this.sun) {
+      this.sun.position.copy(this.sunOffset);
+      this.sun.target.position.set(0, 0, 0);
+      this.sun.target.updateMatrixWorld();
+    }
     this.surface.visible = !c.tunnel;
     this.underground.visible = c.tunnel;
     (this.scene.fog as THREE.Fog).far = c.tunnel ? 320 : 900;
@@ -1336,7 +1354,7 @@ function createMaterials(route: THREE.Texture, maxAniso = 8) {
   const { map, glow } = windowTextures(maxAniso);
   const asphalt = asphaltTexture(maxAniso);
   return {
-    ground: flat(C.ground),
+    ground: new THREE.MeshLambertMaterial({ color: C.ground, side: THREE.DoubleSide }),
     green: flat(C.green),
     wood: flat(C.wood),
     water: flat(C.water),
