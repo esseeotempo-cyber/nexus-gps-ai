@@ -181,7 +181,7 @@ export default function OfflineCatalogPanel() {
               const current = tiles ? record?.mapTilesSha256 === tiles.sha256 : searchReady;
               const resumable = tiles && !current ? partial[pkg.id] ?? 0 : 0;
               return (
-                <li key={pkg.id} className="rounded-2xl border border-edge bg-panel p-4">
+                <li key={pkg.id} data-package-id={pkg.id} className="rounded-2xl border border-edge bg-panel p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h2 className="font-bold">{pkg.name}</h2>
