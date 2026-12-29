@@ -141,7 +141,9 @@ export default function OfflineCatalogPanel() {
       await saveMetadata(pkg);
       markOfflinePackageInstalled(pkg);
       setInstalled((items) => [...new Set([...items, pkg.id])]);
-      setMessage(`${pkg.name} salvo neste aparelho. Busca OSM offline pronta; rotas completas ainda precisam de serviço de roteamento.`);
+      const hasMap = Boolean(pkg.files.mapTiles);
+      const hasRouting = Boolean(pkg.files.routingGraph);
+      setMessage(`${pkg.name}: ${pkg.files.searchIndex ? "índice de busca instalado" : "índice de busca indisponível"}; ${hasMap ? "dados cartográficos incluídos" : "não contém tiles de mapa"}; ${hasRouting ? "grafo de rotas incluído" : "não contém grafo de roteamento"}.`);
     } catch (error) {
       const cache = await caches.open(CACHE_NAME);
       await Promise.all(written.map((url) => cache.delete(url)));
@@ -187,7 +189,7 @@ export default function OfflineCatalogPanel() {
                     {ready ? (
                       <button type="button" className="btn-quiet min-h-10" disabled={busy !== null} onClick={() => void remove(pkg)}>Remover</button>
                     ) : pkg.status === "available" ? (
-                      <button type="button" className="btn-primary min-h-10" disabled={busy !== null} onClick={() => void install(pkg)}>{busy === pkg.id ? "Baixando…" : pkg.id === "br-sc" ? "Baixar índice de busca" : "Baixar pacote"}</button>
+                      <button type="button" className="btn-primary min-h-10" disabled={busy !== null} onClick={() => void install(pkg)}>{busy === pkg.id ? "Baixando…" : pkg.files.mapTiles ? "Baixar dados do mapa" : pkg.files.searchIndex ? "Baixar somente índice" : "Baixar pacote"}</button>
                     ) : <span className="rounded-full bg-raised px-3 py-1 text-xs font-semibold text-muted">Aguardando publicação no CDN</span>}
                   </div>
                 </li>

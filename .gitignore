@@ -156,3 +156,20 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Large generated geospatial artifacts — keep them in object storage, never in Git.
+*.osm.pbf
+*.osh.pbf
+*.pmtiles
+*.mbtiles
+*.sqlite
+*.sqlite3
+*.gpkg
+*.osm
+*.pbf
+*.osm.gz
+*.pmtiles.tmp
+/offline-data/
+/data/osm/
+/data/offline/
+/artifacts/offline/
