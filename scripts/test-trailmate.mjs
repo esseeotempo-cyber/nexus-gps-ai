@@ -19,7 +19,7 @@ function log(message) { process.stdout.write(message + "\n"); }
 function fail(message) { throw new Error(message); }
 
 async function waitForApp() {
-  appProcess = spawn(npm, ["run", "start"], { cwd: root, stdio: "ignore", env: { ...process.env, PORT: String(appPort), DATABASE_URL: "" } });
+  appProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0"], { cwd: root, stdio: "ignore", env: { ...process.env, PORT: String(appPort), DATABASE_URL: "" } });
   for (let attempt = 0; attempt < 45; attempt++) {
     if (appProcess.exitCode !== null) fail("Next.js encerrou antes de iniciar.");
     try {

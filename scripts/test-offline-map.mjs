@@ -78,7 +78,7 @@ async function run() {
     const url = new URL(route.request().url());
     // Como no GitHub real, o download direto é bloqueado pelo navegador.
     if (url.href === published) return route.abort("blockedbyclient");
-    if (url.href === "https://tiles.openfreemap.org/planet") {
+    if (url.href === "https://tiles.openfreemap.org/planet/latest") {
       return route.fulfill(json({ tilejson: "3.0.0", tiles: ["https://tiles.openfreemap.org/planet/v1/{z}/{x}/{y}.pbf"], minzoom: 0, maxzoom: 14 }));
     }
     return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "" });
@@ -140,6 +140,15 @@ async function run() {
   await page.evaluate(async () => {
     await (await caches.open("nexus-map-tiles-v1")).put("https://tiles.openfreemap.org/planet/old/10/1/2.pbf", new Response("saved"));
   });
+
+  // O TileJSON muda a cada publicação do provedor: com rede, a cópia salva não pode prevalecer.
+  const tileJson = await page.evaluate(async () => {
+    const url = "https://tiles.openfreemap.org/planet/latest";
+    await (await caches.open("nexus-map-tiles-v1")).put(url, new Response('{"tiles":["antigo"]}'));
+    return (await fetch(url)).text();
+  });
+  assert.ok(tileJson.includes("planet/v1/"), "o service worker devolveu um TileJSON antigo");
+  pass("com rede, o TileJSON é atualizado em vez de vir do cache");
 
   await stopServer();
   await context.unroute(`${app}/api/catalog`);
