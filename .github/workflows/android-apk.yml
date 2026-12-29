@@ -1,11 +1,14 @@
 name: Nexus GPS AI - APK Android
 
 on:
+  push:
+    branches: [work/android-offline-map-2026-12-29]
   workflow_dispatch:
     inputs:
       web_url:
         description: "URL HTTPS da versão web publicada do Nexus GPS AI"
-        required: true
+        required: false
+        default: "https://nexus-gps-ai-production.up.railway.app/"
         type: string
 
 permissions:
@@ -17,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      CAPACITOR_SERVER_URL: ${{ inputs.web_url }}
+      CAPACITOR_SERVER_URL: ${{ inputs.web_url || 'https://nexus-gps-ai-production.up.railway.app/' }}
 
     steps:
       - name: Validar URL do servidor
