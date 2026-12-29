@@ -9,7 +9,7 @@ Plataforma de navegação GPS com copiloto de IA, visualização 2D/3D, intelig�
 - Navegação GPS e planejamento de rotas com MapLibre.
 - Visualização 3D do percurso com Three.js.
 - Geocodificação e busca de locais/serviços.
-- Copiloto configurável por API compatível com OpenAI.
+- Muse, a copiloto do NEXUS: conversa por voz/texto e usa ferramentas reais de rota, alertas, lugares e clima. Ligada ao modelo Muse Spark pela Meta Model API (`AI_BASE_URL=https://api.meta.ai/v1`, `AI_MODEL=muse-spark-1.3`, chave em `AI_API_KEY`); sem chave, responde pelo interpretador local.
 - Registro e consulta de ocorrências viárias.
 - Cadastro de veículos e histórico de abastecimentos.
 - Cálculo de consumo observado entre abastecimentos de tanque cheio.
