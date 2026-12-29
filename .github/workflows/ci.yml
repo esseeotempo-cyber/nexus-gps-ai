@@ -47,6 +47,9 @@ jobs:
 
       - name: Testes funcionais Trail Mate (módulos e interface)
         run: npm run test:trailmate
+
+      - name: Verificar cache de mapas offline no Android
+        run: node scripts/test-offline-map.mjs
       - name: Testar healthcheck HTTP
         shell: bash
         run: |
