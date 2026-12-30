@@ -12,7 +12,7 @@ assert.ok(worker.includes("tiles.openfreemap.org"), "Tiles vetoriais do OpenFree
 assert.ok(worker.includes("cache.match(request)"), "A navegação precisa consultar o shell salvo.");
 assert.ok(worker.includes("cache.put(request, response.clone())"), "A navegação online precisa salvar o shell para uso offline.");
 assert.ok(worker.includes('cache.match(new URL("/", self.location.origin).href)'), "A navegação offline precisa ter fallback para a raiz.");
-assert.ok(mapCanvas.includes("Baixar área para offline"), "O mapa precisa expor o comando de download da área.");
+assert.ok(mapCanvas.includes("Baixar rota/área para offline"), "O mapa precisa expor o comando de download da área.");
 assert.ok(mapCanvas.includes('caches.open("nexus-map-tiles-v1")'), "O download da área precisa gravar na mesma cache do service worker.");
 assert.ok(mapCanvas.includes("latest.current.routes.find"), "O download precisa localizar a rota selecionada.");
 assert.ok(mapCanvas.includes("selectedRoute?.coords"), "O download precisa usar a geometria da rota selecionada.");
