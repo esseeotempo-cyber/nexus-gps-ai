@@ -1268,7 +1268,7 @@ export default function Navigator({
               type="button"
               aria-label="Abrir campo da Muse"
               onClick={() => setMuseBarOpen(true)}
-              className="absolute right-3 bottom-32 z-20 flex size-12 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-emerald-400 text-lg font-black text-[#06223d] shadow-[0_6px_20px_rgba(0,0,0,0.45)] ring-2 ring-white/40"
+              className="absolute right-3 bottom-32 z-20 flex size-10 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-emerald-400 text-lg font-black text-[#06223d] shadow-[0_6px_20px_rgba(0,0,0,0.45)] ring-2 ring-white/40"
             >
               M
               <span className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-emerald-200 ring-2 ring-[#06223d]/30" aria-hidden />
@@ -1277,7 +1277,7 @@ export default function Navigator({
 
           {!copilot && (!navigating || museBarOpen) && (
             <form
-              className="hud-glass absolute top-[4.25rem] left-1/2 z-20 flex w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 items-center gap-2 rounded-full py-1.5 pr-1.5 pl-4 short:hidden"
+              className="hud-glass absolute top-[4.25rem] left-1/2 z-20 flex w-[min(19rem,calc(100%-5rem))] -translate-x-1/2 items-center gap-1.5 rounded-full py-1 pr-1 pl-3 short:hidden"
               onSubmit={(e) => {
                 e.preventDefault();
                 setMuseCommand(museField.trim());
@@ -1294,9 +1294,9 @@ export default function Navigator({
                 placeholder={museAssumes ? "Muse no comando: para onde vamos?" : "Muse, assume aí: para onde vamos?"}
                 maxLength={500}
                 autoFocus={navigating}
-                className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-white outline-none placeholder:text-slate-300"
+                className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-white outline-none placeholder:text-slate-300"
               />
-              <button type="submit" className="shrink-0 rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 px-3.5 py-1.5 text-sm font-extrabold text-[#06223d]">
+              <button type="submit" className="shrink-0 rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 px-2.5 py-1 text-xs font-extrabold text-[#06223d]">
                 Assumir
               </button>
               {navigating && (
