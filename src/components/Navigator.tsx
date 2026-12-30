@@ -29,6 +29,7 @@ const DriverView = dynamic(() => import("./DriverView"), { ssr: false });
 
 const START: PlaceHit = { id: "default", name: "Centro, Florianópolis", detail: "Ponto de partida padrão", lat: -27.5949, lng: -48.5482 };
 const STORE = "nexus-settings";
+const ACTIVE_OFFLINE_ROUTE = "nexus-active-offline-route";
 const NO_ROUTES: RouteOption[] = [];
 const NO_INCIDENTS: Incident[] = [];
 
@@ -399,6 +400,22 @@ export default function Navigator({
     rerouteRef.current = reroute;
   }, [reroute]);
 
+  const persistRouteForResume = useCallback(async () => {
+    if (!active || !destination) return;
+    const now = new Date().toISOString();
+    const id = `resume-${active.id}-${Date.now()}`;
+    await saveOfflineRoute({
+      id, name: `${origin.name} → ${destination.name}`, savedAt: now,
+      origin: { id: origin.id, name: origin.name, lat: origin.lat, lng: origin.lng },
+      destination: { id: destination.id, name: destination.name, lat: destination.lat, lng: destination.lng },
+      stops: stops.map(({ id: stopId, name, lat, lng }) => ({ id: stopId, name, lat, lng })),
+      route: active,
+      preferences: { profile: settings.profile, avoidTolls: settings.avoidTolls, avoidHighways: settings.avoidHighways },
+    });
+    window.localStorage.setItem(ACTIVE_OFFLINE_ROUTE, id);
+    setOfflineRoutes(await listOfflineRoutes());
+  }, [active, destination, origin, stops, settings.profile, settings.avoidTolls, settings.avoidHighways]);
+
   const start = useCallback(
     (mode: Mode) => {
       if (!active) return;
@@ -406,11 +423,12 @@ export default function Navigator({
       setPoiCategory(null);
       setCopilot(false);
       launch(active, mode);
+      if (mode === "gps") void persistRouteForResume().catch((error) => notify(error instanceof Error ? `Navegação iniciada, mas não foi possível salvar a retomada: ${error.message}` : "Navegação iniciada, mas não foi possível salvar a retomada."));
       const goal = destination?.name ?? "o destino";
       voice.current?.say(`${mode === "simulation" ? "Simulação" : "Navegação"} para ${goal} iniciada.`);
       acquireWakeLock();
     },
-    [active, destination, launch, acquireWakeLock],
+    [active, destination, launch, acquireWakeLock, persistRouteForResume, notify],
   );
 
 
@@ -461,6 +479,7 @@ export default function Navigator({
       const stored = await getOfflineRoute(id);
       if (!stored) { notify("A rota salva não foi encontrada."); return; }
       request.current++;
+      skipFetch.current = true;
       setOrigin({ id: stored.origin.id, name: stored.origin.name, detail: "Rota salva neste aparelho", lat: stored.origin.lat, lng: stored.origin.lng });
       setDestination({ id: stored.destination.id, name: stored.destination.name, detail: "Destino da rota salva", lat: stored.destination.lat, lng: stored.destination.lng });
       setStops(stored.stops.map((stop) => ({ ...stop, detail: "Parada salva" })));
@@ -476,6 +495,12 @@ export default function Navigator({
     try { await deleteOfflineRoute(id); setOfflineRoutes(await listOfflineRoutes()); notify("Rota removida do aparelho."); }
     catch (error) { notify(error instanceof Error ? error.message : "Não foi possível excluir a rota."); }
   }, [notify]);
+
+  useEffect(() => {
+    let id = "";
+    try { id = window.localStorage.getItem(ACTIVE_OFFLINE_ROUTE) ?? ""; } catch { /* armazenamento indisponível */ }
+    if (id) void openOfflineRoute(id);
+  }, [openOfflineRoute]);
 
   const toggleTrailRecording = useCallback(() => {
     if (trailRecordingRef.current) {
@@ -599,6 +624,7 @@ export default function Navigator({
       void api(`/api/share/${shareToken}`, { method: "PATCH", body: { lat: e.pose.lat, lng: e.pose.lng, remainingM: 0, remainingS: 0, arrived: true } }).catch(() => {});
     else void stopShare();
     setShareToken(null);
+    try { window.localStorage.removeItem(ACTIVE_OFFLINE_ROUTE); } catch { /* armazenamento indisponível */ }
     engine.current = null;
     navRef.current = null;
     setNav(null);
