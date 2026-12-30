@@ -155,10 +155,28 @@ export async function geocode(q: string, near?: LngLat): Promise<PlaceHit[]> {
   if (!hits.length && (photonError || geoapifyError)) throw photonError ?? geoapifyError;
 
   const seen = new Set<string>();
-  return hits.filter((h) => {
+  const unique = hits.filter((h) => {
     const key = `${h.name}|${h.detail}`;
     return seen.has(key) ? false : (seen.add(key), true);
   });
+  // "Florianópolis" deve cair na cidade, não na Região Geográfica Intermediária
+  // (cujo centroide alongava a rota). Nome exato primeiro; cidade antes de região.
+  const norm = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const wanted = norm(q);
+  const rank = (h: PlaceHit) => {
+    const cat = h.category ?? "";
+    let score = 0;
+    if (norm(h.name) === wanted) score -= 100;
+    else if (norm(h.name).startsWith(wanted)) score -= 40;
+    if (["city", "town", "village", "municipality"].includes(cat)) score -= 30;
+    if (["state", "region", "county", "province", "country"].includes(cat)) score += 60;
+    if (/regi(a|ã)o|intermedi|metropolitan/i.test(h.name)) score += 60;
+    return score;
+  };
+  return unique
+    .map((h, i) => ({ h, i, r: rank(h) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.h);
 }
 
 export async function reverse(p: LngLat): Promise<PlaceHit | null> {
