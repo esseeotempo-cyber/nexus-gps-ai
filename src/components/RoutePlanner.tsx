@@ -177,6 +177,7 @@ export default function RoutePlanner({
         </div>
         <div className="space-y-2">
           <button type="button" onClick={onSaveOfflineRoute} disabled={!destination || !active} className="btn-primary min-h-10 w-full text-sm disabled:opacity-40">Salvar rota para usar sem Internet</button>
+          <p className="text-xs text-muted">Para ver o mapa sem Internet, baixe também a área do trajeto pelo botão no mapa antes de sair. A rota salva mantém o caminho e as instruções; trânsito ao vivo não fica disponível.</p>
           {offlineRoutes.length > 0 && (
             <div className="space-y-1">
               <h3 className="text-sm font-semibold">Rotas salvas neste aparelho ({offlineRoutes.length})</h3>
