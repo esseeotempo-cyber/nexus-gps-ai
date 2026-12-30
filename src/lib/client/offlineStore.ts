@@ -1,4 +1,5 @@
 import { sha256 } from "@noble/hashes/sha2.js";
+import { downloadUrl } from "@/lib/offlineRelease";
 
 /** Registro e arquivos dos pacotes offline (IndexedDB + OPFS). */
 export type InstalledPackage = {
@@ -97,7 +98,8 @@ export async function downloadMapFile(file: RemoteFile, onProgress: (received: n
   }
 
   if (offset < file.sizeBytes) {
-    const response = await fetch(file.url, { cache: "no-store", headers: offset ? { Range: `bytes=${offset}-` } : {} });
+    const response = await fetch(downloadUrl(file.url), { cache: "no-store", headers: offset ? { Range: `bytes=${offset}-` } : {} })
+      .catch(() => { throw new Error("Não foi possível conectar para baixar o mapa. Verifique a internet e tente novamente."); });
     if (!response.ok || !response.body) throw new Error(`O servidor respondeu ${response.status} ao baixar o mapa.`);
     const range = response.headers.get("Content-Range");
     if (offset && (response.status !== 206 || (range && !range.startsWith(`bytes ${offset}-`)))) {
@@ -138,7 +140,9 @@ export async function downloadMapFile(file: RemoteFile, onProgress: (received: n
       }
       throw new Error("O download foi interrompido. Toque em baixar novamente para continuar de onde parou.");
     }
-    await writable.close();
+    await writable.close().catch(() => {
+      throw new Error("Não foi possível gravar o mapa no aparelho. Libere espaço e tente novamente.");
+    });
   }
 
   if (offset < file.sizeBytes) throw new Error("O download terminou incompleto. Toque em baixar novamente para continuar.");
