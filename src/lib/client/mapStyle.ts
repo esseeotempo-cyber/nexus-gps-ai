@@ -18,12 +18,12 @@ const surface: ExpressionSpecification = ["!=", ["get", "brunnel"], "tunnel"];
 const name: ExpressionSpecification = ["coalesce", ["get", "name:pt"], ["get", "name"]];
 
 const ROADS: { id: string; classes: string[]; color: string; w: [number, number, number]; min: number }[] = [
-  { id: "service", classes: ["service", "track", "busway"], color: "#e8eef2", w: [0.35, 1.4, 9], min: 12 },
+  { id: "service", classes: ["service", "track", "busway"], color: "#d4d9df", w: [0.35, 1.4, 9], min: 12 },
   { id: "minor", classes: ["minor", "street", "residential", "unclassified"], color: "#ffffff", w: [0.35, 2.8, 18], min: 10 },
-  { id: "tertiary", classes: ["tertiary"], color: "#fff7d6", w: [0.6, 4, 24], min: 10 },
-  { id: "secondary", classes: ["secondary"], color: "#ffe9a8", w: [1, 5, 28], min: 9 },
-  { id: "primary", classes: ["primary"], color: "#ffd166", w: [1.6, 6, 32], min: 7 },
-  { id: "trunk", classes: ["trunk", "motorway"], color: "#fb923c", w: [2.4, 7, 36], min: 5 },
+  { id: "tertiary", classes: ["tertiary"], color: "#fffdf8", w: [0.6, 4, 24], min: 10 },
+  { id: "secondary", classes: ["secondary"], color: "#fffdf8", w: [1, 5, 28], min: 9 },
+  { id: "primary", classes: ["primary"], color: "#fffaf0", w: [1.6, 6, 32], min: 7 },
+  { id: "trunk", classes: ["trunk", "motorway"], color: "#f6d38a", w: [2.4, 7, 36], min: 5 },
 ];
 
 const label = (
@@ -56,7 +56,7 @@ export const mapStyle: StyleSpecification = {
   sources: {
     osm: {
       type: "vector",
-      url: "https://tiles.openfreemap.org/planet",
+      url: "https://tiles.openfreemap.org/planet/latest",
       minzoom: 0,
       maxzoom: 14,
       attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
@@ -80,21 +80,21 @@ export const mapStyle: StyleSpecification = {
     },
   },
   sky: {
-    "sky-color": "#38bdf8",
-    "horizon-color": "#bae6fd",
-    "fog-color": "#dbeafe",
+    "sky-color": "#dce8f1",
+    "horizon-color": "#f2f5f7",
+    "fog-color": "#e8eef2",
     "sky-horizon-blend": 0.8,
     "horizon-fog-blend": 0.7,
     "fog-ground-blend": 0.82,
   },
   light: { anchor: "map", color: "#ffffff", intensity: 0.48, position: [1.2, 315, 40] },
   layers: [
-    { id: "bg", type: "background", paint: { "background-color": "#e7f0dc" } },
+    { id: "bg", type: "background", paint: { "background-color": "#edf1f3" } },
     {
       id: "online-fallback",
       type: "raster",
       source: "online-fallback",
-      layout: { visibility: "none" },
+      layout: { visibility: "visible" },
       paint: { "raster-opacity": 1, "raster-fade-duration": 0 },
     },
     {
@@ -103,7 +103,7 @@ export const mapStyle: StyleSpecification = {
       source: "osm",
       "source-layer": "landcover",
       filter: cls("wood", "grass", "wetland", "farmland"),
-      paint: { "fill-color": ["match", ["get", "class"], "wood", "#4d9f5f", "wetland", "#7fc8a9", "farmland", "#f2e6a2", "#a8dd8a"], "fill-opacity": 0.9 },
+      paint: { "fill-color": ["match", ["get", "class"], "wood", "#b9d2b5", "wetland", "#c6d9d0", "farmland", "#e5e4cf", "#d8e4cf"], "fill-opacity": 0.9 },
     },
     {
       id: "park",
@@ -111,23 +111,23 @@ export const mapStyle: StyleSpecification = {
       source: "osm",
       "source-layer": "park",
       filter: ["==", ["geometry-type"], "Polygon"],
-      paint: { "fill-color": "#7ed37e", "fill-opacity": 0.9 },
+      paint: { "fill-color": "#c7ddc2", "fill-opacity": 0.82 },
     },
     {
       id: "hills",
       type: "hillshade",
       source: "dem",
       layout: { visibility: "none" },
-      paint: { "hillshade-shadow-color": "#3f6212", "hillshade-highlight-color": "#fef9c3", "hillshade-accent-color": "#84cc16", "hillshade-exaggeration": 0.38 },
+      paint: { "hillshade-shadow-color": "#718078", "hillshade-highlight-color": "#ffffff", "hillshade-accent-color": "#b5c1b5", "hillshade-exaggeration": 0.22 },
     },
-    { id: "water", type: "fill", source: "osm", "source-layer": "water", paint: { "fill-color": "#38bdf8" } },
+    { id: "water", type: "fill", source: "osm", "source-layer": "water", paint: { "fill-color": "#a9d5e8" } },
     {
       id: "waterway",
       type: "line",
       source: "osm",
       "source-layer": "waterway",
       minzoom: 12,
-      paint: { "line-color": "#0284c7", "line-width": width(0.6, 1.8, 6) },
+      paint: { "line-color": "#79b9d2", "line-width": width(0.6, 1.8, 6) },
     },
     {
       id: "tunnels",
@@ -147,7 +147,7 @@ export const mapStyle: StyleSpecification = {
         minzoom: Math.max(r.min, 13),
         filter: ["all", surface, cls(...r.classes)],
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#94a3b8", "line-width": width(r.w[0] + 1, r.w[1] + 1.6, r.w[2] + 5) },
+        paint: { "line-color": "#aab2bb", "line-width": width(r.w[0] + 1, r.w[1] + 1.6, r.w[2] + 5) },
       }),
     ),
     ...ROADS.map(
@@ -168,7 +168,7 @@ export const mapStyle: StyleSpecification = {
       source: "osm",
       "source-layer": "building",
       minzoom: 14,
-      paint: { "fill-color": "#fde68a", "fill-outline-color": "#d97706" },
+      paint: { "fill-color": "#d9dfe2", "fill-outline-color": "#b7c0c6" },
     },
     {
       id: "buildings",
@@ -184,13 +184,13 @@ export const mapStyle: StyleSpecification = {
           ["linear"],
           ["max", 3, ["to-number", ["coalesce", ["get", "render_height"], ["get", "height"], 4]]],
           3,
-          "#fde68a",
+          "#d7e0e6",
           18,
-          "#fca5a5",
+          "#aebfcb",
           45,
-          "#93c5fd",
+          "#879eae",
           90,
-          "#818cf8",
+          "#71899a",
         ],
         "fill-extrusion-height": [
           "max",
@@ -222,10 +222,10 @@ export const mapStyle: StyleSpecification = {
       },
       paint: { "text-color": "#35495a", "text-halo-color": "#ffffff", "text-halo-width": 2 },
     },
-    label("suburb", "place", cls("suburb", "neighbourhood", "quarter"), 12, 13, "#475569"),
+    label("suburb", "place", cls("suburb", "neighbourhood", "quarter"), 12, 13, "#c8ccd2"),
     label("town", "place", cls("town", "village"), ["interpolate", ["linear"], ["zoom"], 8, 11, 14, 16], 8),
     label("city", "place", cls("city"), ["interpolate", ["linear"], ["zoom"], 5, 13, 12, 21], 4),
-    label("state", "place", cls("state"), 13, 4, "#64748b"),
+    label("state", "place", cls("state"), 13, 4, "#b6bcc4"),
     label("country", "place", cls("country"), 15, 1),
   ],
 };
