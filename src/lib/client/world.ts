@@ -206,6 +206,10 @@ export class DriverWorld {
   private yawGoal = 0;
   private dragX: number | null = null;
   cameraMode: Camera = "chase";
+  private clipmaps: THREE.Mesh[] = [];
+  private fx = new THREE.Group();
+  private carQuat = new THREE.Quaternion();
+  private prevHeading = 0;
   onStatus: (s: "loading" | "ready" | "error") => void = () => {};
 
   constructor(
@@ -265,6 +269,34 @@ export class DriverWorld {
     ground.rotation.x = -Math.PI / 2;
     ground.renderOrder = 0;
     this.surface.add(ground);
+    // Luz baseada em imagem: ambiente gerado do gradiente céu/solo.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(isNight ? 0x1c2738 : 0x9fc8ee);
+    const envGround = new THREE.Mesh(
+      new THREE.PlaneGeometry(50, 50),
+      new THREE.MeshBasicMaterial({ color: isNight ? 0x141a22 : 0x7fae62 }),
+    );
+    envGround.rotation.x = -Math.PI / 2; envGround.position.y = -4;
+    envScene.add(envGround);
+    this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+    this.scene.environmentIntensity = isNight ? 0.35 : 0.75;
+    pmrem.dispose();
+    // Clipmaps de geometria: anéis de terreno com detalhe decrescente ao redor do carro.
+    for (const [inner, outer, repeat] of [[60, 260, 26], [260, 700, 40], [700, 1800, 60]] as const) {
+      const tex = groundTexture(maxAniso);
+      tex.repeat.set(repeat, repeat);
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(inner, outer, 48, 1),
+        new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = -0.12;
+      ring.receiveShadow = true;
+      this.clipmaps.push(ring);
+      this.surface.add(ring);
+    }
+    this.scene.add(this.fx);
     this.car = buildCar();
     this.cockpit = buildCockpit();
     this.camera.add(this.cockpit);
@@ -537,7 +569,15 @@ export class DriverWorld {
         const px = c.x * sx;
         const pz = c.y * sz;
         if (!near(px, pz)) continue;
-        const [r, g, b] = tints[Math.floor(hash(px, pz) * tints.length)];
+        // WFC: a cor colapsa respeitando os vizinhos da grade (sem repetir ao lado).
+        const cellX = Math.floor(px / 60), cellZ = Math.floor(pz / 60);
+        const banned = new Set([
+          Math.floor(hash(cellX - 1, cellZ) * tints.length),
+          Math.floor(hash(cellX, cellZ - 1) * tints.length),
+        ]);
+        let pick = Math.floor(hash(px, pz) * tints.length);
+        for (let k = 0; k < tints.length && banned.has(pick); k++) pick = (pick + 1) % tints.length;
+        const [r, g, b] = tints[pick];
         const jitterU = Math.floor(hash(pz, px) * 16) / 16;
         const jitterV = Math.floor(hash(px + 3, pz) * 16) / 16;
         const rings = poly.map((ring) => ring.slice(0, -1).map((p) => new THREE.Vector2(p.x * sx, p.y * sz)));
@@ -1225,7 +1265,15 @@ export class DriverWorld {
     this.car.group.visible = this.cameraMode === "chase";
     this.cockpit.visible = this.cameraMode === "cockpit";
     this.car.group.position.set(0, c.y, 0);
-    this.car.group.rotation.y = -heading;
+    // Rotação por quatérnios: guinada + rolagem na curva + arfagem, com slerp suave.
+    const yawRate = safeDt > 0 ? (heading - this.prevHeading) / safeDt : 0;
+    this.prevHeading = heading;
+    const roll = Math.max(-0.06, Math.min(0.06, -yawRate * pose.speed * 0.004));
+    const pitch = frame.braking ? 0.018 : pose.speed > 1 ? -0.006 : 0;
+    const targetQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, -heading, roll, "YXZ"));
+    this.carQuat.slerp(targetQuat, Math.min(1, safeDt * 9));
+    this.car.group.quaternion.copy(this.carQuat);
+    this.updateSpeedFx(pose.speed, heading, c.y, now, c.tunnel);
     this.car.wheels.forEach((w) => (w.rotation.x -= (pose.speed * safeDt) / 0.34));
     this.car.brake.emissiveIntensity = frame.braking ? 3.4 : 0.9;
     this.car.halo.scale.setScalar(this.cameraMode === "cockpit" ? 0 : 0.62);
@@ -1251,6 +1299,58 @@ export class DriverWorld {
     this.sky.position.copy(this.camera.position);
     this.sky.visible = !c.tunnel;
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Vórtices, cone de vapor e diamantes de choque adaptados ao carro em velocidade. */
+  private updateSpeedFx(speed: number, heading: number, y: number, now: number, tunnel: boolean) {
+    if (!this.fx.children.length) {
+      const ribbon = (side: number) => {
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.16, 7, 1, 12),
+          new THREE.MeshBasicMaterial({ color: 0xeaf6ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
+        );
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(side * 0.95, 0.55, 4.6);
+        m.userData.kind = "vortex";
+        return m;
+      };
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(1.5, 3.4, 24, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      cone.rotation.x = Math.PI / 2;
+      cone.position.set(0, 0.65, 2.4);
+      cone.userData.kind = "vapor";
+      this.fx.add(ribbon(-1), ribbon(1), cone);
+      for (let i = 0; i < 5; i++) {
+        const d = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.09),
+          new THREE.MeshBasicMaterial({ color: 0xffc98a, transparent: true, opacity: 0, depthWrite: false }),
+        );
+        d.position.set(0.55, 0.32, 2.15 + i * 0.34);
+        d.userData.kind = "shock";
+        d.userData.i = i;
+        this.fx.add(d);
+      }
+    }
+    this.fx.visible = !tunnel && this.cameraMode === "chase";
+    this.fx.position.set(0, y, 0);
+    this.fx.rotation.y = -heading;
+    const fast = Math.max(0, Math.min(1, (speed - 14) / 18));
+    for (const o of this.fx.children) {
+      const mat = (o as THREE.Mesh).material as THREE.MeshBasicMaterial;
+      if (o.userData.kind === "vortex") {
+        mat.opacity = fast * 0.20;
+        o.rotation.z = Math.sin(now / 90 + o.position.x) * 0.25;
+      } else if (o.userData.kind === "vapor") {
+        mat.opacity = Math.max(0, (speed - 26) / 14) * 0.13;
+        o.scale.setScalar(1 + Math.sin(now / 160) * 0.05);
+      } else if (o.userData.kind === "shock") {
+        const pulse = 0.5 + 0.5 * Math.sin(now / 70 - (o.userData.i as number) * 1.4);
+        mat.opacity = Math.max(0, (speed - 10) / 20) * 0.5 * pulse;
+        o.scale.setScalar(0.7 + pulse * 0.7);
+      }
+    }
   }
 
   private updateSign(next: WorldFrame["next"], wx: number, wz: number, tunnel: boolean) {
@@ -1419,6 +1519,27 @@ function groundTexture(maxAniso: number) {
     ctx.fillStyle = i % 4 ? `rgba(46,110,52,${0.05 + (seed % 60) / 400})` : `rgba(190,205,140,${0.05 + (seed % 50) / 500})`;
     ctx.fillRect(x, y, 2, 2);
   }
+  // Mistura de texturas: manchas de terra seca e areia sobre a grama.
+  for (let i = 0; i < 260; i++) {
+    seed = (seed * 16807) % 2147483647;
+    const x = seed % 256; seed = (seed * 16807) % 2147483647;
+    const y = seed % 256; seed = (seed * 16807) % 2147483647;
+    ctx.fillStyle = i % 3 ? `rgba(168,140,92,${0.04 + (seed % 40) / 500})` : `rgba(214,196,150,${0.04 + (seed % 40) / 600})`;
+    ctx.beginPath(); ctx.ellipse(x, y, 4 + (seed % 18), 3 + (seed % 10), seed % 3, 0, 7); ctx.fill();
+  }
+  // Erosão hidráulica: canais escavados por fluxo com sedimento nas bordas.
+  for (let c = 0; c < 46; c++) {
+    seed = (seed * 16807) % 2147483647;
+    let x = seed % 256; seed = (seed * 16807) % 2147483647;
+    let y = seed % 256;
+    for (let step = 0; step < 90; step++) {
+      seed = (seed * 16807) % 2147483647;
+      x += ((seed % 5) - 2) * 0.9; y += 1.4 + (seed % 3) * 0.5;
+      ctx.fillStyle = "rgba(92,72,44,0.20)"; ctx.fillRect(x, y, 1.6, 2.4);
+      ctx.fillStyle = "rgba(196,168,116,0.16)"; ctx.fillRect(x - 1.6, y, 1, 2.4); ctx.fillRect(x + 1.8, y, 1, 2.4);
+      if (y > 258) break;
+    }
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
@@ -1483,6 +1604,19 @@ function windowTextures(maxAniso = 8) {
       base.fillRect(x * cell + 10, y * cell + 11, cell - 20, cell - 18);
       base.fillStyle = "rgba(255,255,255,0.35)";
       base.fillRect(x * cell + cell / 2 - 1, y * cell + 11, 2, cell - 18);
+      // Interior mapping: fundo do cômodo com piso, teto e móvel em perspectiva.
+      const ix = x * cell + 10, iy = y * cell + 11, iw = cell - 20, ih = cell - 18;
+      const depth = 3 + r * 4;
+      base.fillStyle = r > 0.5 ? "rgba(38,44,52,0.55)" : "rgba(52,58,64,0.5)";
+      base.fillRect(ix + depth, iy + depth * 0.7, iw - depth * 2, ih - depth * 1.4);
+      base.strokeStyle = "rgba(20,26,32,0.45)"; base.lineWidth = 1;
+      base.beginPath();
+      base.moveTo(ix, iy); base.lineTo(ix + depth, iy + depth * 0.7);
+      base.moveTo(ix + iw, iy); base.lineTo(ix + iw - depth, iy + depth * 0.7);
+      base.moveTo(ix, iy + ih); base.lineTo(ix + depth, iy + ih - depth * 0.7);
+      base.moveTo(ix + iw, iy + ih); base.lineTo(ix + iw - depth, iy + ih - depth * 0.7);
+      base.stroke();
+      if (r > 0.72) { base.fillStyle = "rgba(24,28,34,0.65)"; base.fillRect(ix + iw * 0.55, iy + ih * 0.55, iw * 0.3, ih * 0.32); }
       // Só poucas janelas acesas, em tons quentes e suaves.
       if (r > 0.955) {
         glow.fillStyle = r > 0.985 ? "#e6c799" : "#a68f72";
@@ -1585,21 +1719,30 @@ function buildSky(isNight = false): THREE.Mesh {
     depthTest: false,
     uniforms: {
       uNight: { value: isNight ? 1.0 : 0.0 },
+      uSun: { value: new THREE.Vector3(0.45, 0.62, 0.28).normalize() },
     },
     vertexShader: "varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
     fragmentShader: `varying vec3 d;
       uniform float uNight;
+      uniform vec3 uSun;
       void main(){
         vec3 n = normalize(d);
-        float h = clamp(n.y, 0.0, 1.0);
-        vec3 low = mix(vec3(0.62, 0.84, 0.97), vec3(0.11, 0.14, 0.22), uNight);
-        vec3 mid = mix(vec3(0.35, 0.68, 0.95), vec3(0.06, 0.09, 0.18), uNight);
-        vec3 top = mix(vec3(0.05, 0.38, 0.82), vec3(0.02, 0.04, 0.09), uNight);
-        vec3 c = mix(low, mid, smoothstep(0.0, 0.24, h));
-        c = mix(c, top, smoothstep(0.22, 0.78, h));
-        float west = max(0.0, -n.x);
-        c += vec3(0.35, 0.22, 0.06) * pow(west, 3.5) * exp(-h * 8.0) * (1.0 - uNight);
-        gl_FragColor = vec4(c, 1.0);
+        float h = clamp(n.y, -0.05, 1.0);
+        float mu = dot(n, uSun);
+        // Dispersão de Rayleigh: fase (1+cos^2) e extinção por altura óptica.
+        float rayleigh = 0.75 * (1.0 + mu * mu);
+        float optical = exp(-max(h, 0.0) * 2.6);
+        vec3 beta = vec3(0.10, 0.24, 0.58);
+        vec3 sky = vec3(0.30, 0.55, 0.92) * rayleigh * (0.35 + 0.65 * optical)
+                 + beta * pow(1.0 - max(h, 0.0), 3.0) * 0.55;
+        // Mie: halo ao redor do sol + raios crepusculares (feixes angulares).
+        float mie = pow(max(mu, 0.0), 220.0) * 1.6 + pow(max(mu, 0.0), 18.0) * 0.22;
+        float azimuth = atan(n.z, n.x);
+        float shafts = pow(max(0.0, sin(azimuth * 14.0 + mu * 6.0)), 6.0)
+                     * pow(max(mu, 0.0), 5.0) * exp(-max(h, 0.0) * 3.0) * 0.16;
+        vec3 day = sky + vec3(1.0, 0.92, 0.78) * mie + vec3(1.0, 0.88, 0.66) * shafts;
+        vec3 night = mix(vec3(0.10, 0.13, 0.21), vec3(0.02, 0.04, 0.09), smoothstep(0.0, 0.7, h));
+        gl_FragColor = vec4(mix(day, night, uNight), 1.0);
       }`,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), mat);
