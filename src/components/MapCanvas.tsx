@@ -29,6 +29,8 @@ type Props = {
   onSpeedCameras: (items: SpeedCamera[]) => void;
   /** Radares da rota salva no aparelho: usados sem internet. */
   savedSpeedCameras?: SpeedCamera[];
+  /** Modo livre: posição do GPS sem rota, para o mapa seguir o carro. */
+  freePos?: { lng: number; lat: number; heading: number; speedKmh: number } | null;
 };
 
 const empty = { type: "FeatureCollection" as const, features: [] };
@@ -288,8 +290,22 @@ export default function MapCanvas(props: Props) {
       frame = requestAnimationFrame(loop);
       const dt = Math.min(0.5, (now - last) / 1000);
       last = now;
-      const { engine, navigating, follow, hidden, view } = latest.current;
+      const { engine, navigating, follow, hidden, view, freePos } = latest.current;
       const e = engine.current;
+      if (freePos && !hidden && ready.current) {
+        vehicle.current?.setLngLat([freePos.lng, freePos.lat]).setRotation(freePos.heading);
+        if (follow) {
+          const h = m.getContainer().clientHeight;
+          m.jumpTo({
+            center: [freePos.lng, freePos.lat],
+            bearing: freePos.heading,
+            pitch: view === "aerial" ? 58 : 0,
+            zoom: (view === "aerial" ? 18 : 17.2) - Math.min(1.25, freePos.speedKmh / 3.6 / 24),
+            padding: { top: h * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
+          });
+        }
+        return;
+      }
       if (!navigating || !e || hidden || !ready.current) return;
       const { lng, lat, heading, speed, at } = e.pose;
       vehicle.current?.setLngLat([lng, lat]).setRotation(heading);
@@ -523,8 +539,8 @@ export default function MapCanvas(props: Props) {
   // Veículo.
   useEffect(() => {
     const m = map.current;
-    if (!m || !navigating) return;
-    const pose = props.engine.current?.pose;
+    if (!m || (!navigating && !props.freePos)) return;
+    const pose = props.engine.current?.pose ?? props.freePos;
     const mk = new maplibregl.Marker({ element: vehicleElement(), pitchAlignment: "map", rotationAlignment: "map" })
       .setLngLat(pose ? [pose.lng, pose.lat] : latest.current.origin)
       .addTo(m);
@@ -534,7 +550,7 @@ export default function MapCanvas(props: Props) {
       vehicle.current = null;
       m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     };
-  }, [navigating, props.engine, created]);
+  }, [navigating, props.engine, created, Boolean(props.freePos)]);
 
   useEffect(() => {
     if (!hidden) map.current?.resize();

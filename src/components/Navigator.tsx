@@ -1125,8 +1125,8 @@ export default function Navigator({
   const mapIncidents = effectiveRoute ? effectiveRoute.incidents : (active?.incidents ?? (nearby.length ? nearby : NO_INCIDENTS));
   const free = freePos !== null;
   const driver = navigating && settings.view === "driver";
-  const modes = (navigating ? ["2d", "physical", "aerial", "driver"] : ["2d", "physical", "aerial"]) as ViewMode[];
-  const shownView: ViewMode = !navigating && settings.view === "driver" ? "aerial" : settings.view;
+  const modes = (navigating || free ? ["2d", "physical", "aerial", "driver"] : ["2d", "physical", "aerial"]) as ViewMode[];
+  const shownView: ViewMode = !navigating && !free && settings.view === "driver" ? "aerial" : settings.view;
 
   return (
     <div className="flex h-dvh flex-col-reverse overflow-hidden wide:flex-row">
@@ -1168,6 +1168,7 @@ export default function Navigator({
               if (items.length || navigator.onLine || !savedRoute?.speedCameras.length) setSpeedCameras(items);
             }}
             savedSpeedCameras={savedRoute?.speedCameras}
+            freePos={freePos}
           />
           {driver && <DriverView engine={engine} nav={navRef} routeKey={routeKey} camera={camera} />}
 
