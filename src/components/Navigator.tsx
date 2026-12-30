@@ -504,7 +504,10 @@ export default function Navigator({
   useEffect(() => {
     let id = "";
     try { id = window.localStorage.getItem(ACTIVE_OFFLINE_ROUTE) ?? ""; } catch { /* armazenamento indisponível */ }
-    if (id) void openOfflineRoute(id);
+    const restore = window.setTimeout(() => {
+      if (id) void openOfflineRoute(id);
+    }, 0);
+    return () => window.clearTimeout(restore);
   }, [openOfflineRoute]);
 
   const toggleTrailRecording = useCallback(() => {
