@@ -285,6 +285,8 @@ export default function MapCanvas(props: Props) {
     let frame = 0;
     let lastTrim = 0;
     let last = performance.now();
+    let lastCameraAt = 0;
+    let lastCamera: { lng: number; lat: number; heading: number } | null = null;
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
       const dt = Math.min(0.5, (now - last) / 1000);
@@ -294,17 +296,26 @@ export default function MapCanvas(props: Props) {
       if (!navigating || !e || hidden || !ready.current) return;
       const { lng, lat, heading, speed, at } = e.pose;
       vehicle.current?.setLngLat([lng, lat]).setRotation(heading);
-      if (follow) {
-        const zoom = (view === "aerial" ? 18 : 17.2) - Math.min(1.25, speed / 24);
-        const h = m.getContainer().clientHeight;
-        m.jumpTo({
-          center: [lng, lat],
-          bearing: heading,
-          pitch: view === "aerial" ? 58 : 0,
-          // Longe do alvo (acabou de iniciar), vai direto; depois ajusta com suavidade.
-          zoom: Math.abs(zoom - m.getZoom()) > 2 ? zoom : m.getZoom() + (zoom - m.getZoom()) * (1 - Math.exp(-dt * 2)),
-          padding: { top: h * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
-        });
+      if (follow && now - lastCameraAt >= 80) {
+        const previous = lastCamera;
+        const latMeters = previous ? (lat - previous.lat) * 111320 : Infinity;
+        const lngMeters = previous ? (lng - previous.lng) * 111320 * Math.cos((lat * Math.PI) / 180) : Infinity;
+        const movedMeters = Math.hypot(latMeters, lngMeters);
+        const headingDelta = previous ? Math.abs(((heading - previous.heading + 540) % 360) - 180) : Infinity;
+        // Não reposiciona a câmera por ruído submétrico do GPS ou variações mínimas de rumo.
+        if (!previous || movedMeters >= 0.8 || headingDelta >= 2.5) {
+          const zoom = (view === "aerial" ? 18 : 17.2) - Math.min(1.25, speed / 24);
+          const h = m.getContainer().clientHeight;
+          m.jumpTo({
+            center: [lng, lat],
+            bearing: heading,
+            pitch: view === "aerial" ? 58 : 0,
+            zoom: Math.abs(zoom - m.getZoom()) > 2 ? zoom : m.getZoom() + (zoom - m.getZoom()) * (1 - Math.exp(-Math.max(dt, 0.08) * 2)),
+            padding: { top: h * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
+          });
+          lastCamera = { lng, lat, heading };
+        }
+        lastCameraAt = now;
       }
       if (now - lastTrim > 700) {
         lastTrim = now;
