@@ -2,12 +2,13 @@
 
 import { ArrowDown, ArrowUp, ChevronDown, Crosshair, ExternalLink, Flag, Loader2, Play, X } from "lucide-react";
 import Link from "next/link";
-import { useId, type ReactNode } from "react";
+import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { fmtDistance, fmtDuration, PLACE_CATEGORIES, POI_LABELS } from "@/lib/format";
 import { PROFILES, type Profile, type Settings } from "@/lib/settings";
 import type { LngLat, PlaceHit, Poi, PoiCategory, RoutesResponse } from "@/lib/types";
 import type { TrailStats, TrailWaypoint, TrackSummary, LoggerProfileName } from "@/lib/trailmate";
 import PlaceSearch from "./PlaceSearch";
+import { getOdometerKm, setOdometerKm } from "@/lib/client/odometer";
 
 export type SavedPlace = { id: string; name: string; category: string; address: string; lat: number; lng: number };
 
@@ -259,6 +260,7 @@ export default function RoutePlanner({
                 </ul>
               </section>
             )}
+            <CalibrationSettings settings={settings} onSettings={onSettings} />
             <VoicePicker settings={settings} voiceOptions={voiceOptions} onSettings={onSettings} />
             <section>
               <h2 className="mb-2 text-base font-bold">Experimente uma rota real</h2>
@@ -519,6 +521,58 @@ function VoicePicker({ settings, voiceOptions, onSettings }: { settings: Setting
         })}
       </ul>
       {!voiceOptions.length && <p className="text-sm text-muted">Nenhuma voz em português encontrada neste aparelho ainda. Abra de novo em instantes.</p>}
+    </section>
+  );
+}
+
+function CalibrationSettings({ settings, onSettings }: { settings: Settings; onSettings: (patch: Partial<Settings>) => void }) {
+  const odometerKm = useSyncExternalStore(
+    () => () => {},
+    () => getOdometerKm(),
+    () => null,
+  );
+  const [kmInput, setKmInput] = useState("");
+  const [savedKm, setSavedKm] = useState<number | null>(null);
+  const shownKm = savedKm ?? odometerKm;
+  const step = (delta: number) =>
+    onSettings({ speedCorrectionKmh: Math.max(-30, Math.min(60, settings.speedCorrectionKmh + delta)) });
+  return (
+    <section aria-label="Configurar calibração" className="rounded-3xl border border-edge bg-raised/60 p-4">
+      <h2 className="mb-1 text-base font-bold">Configurar</h2>
+      <p className="mb-3 text-sm text-muted">Acerta o app com o carro: velocidade e quilometragem.</p>
+      <div className="flex items-center justify-between gap-3 py-2">
+        <span className="text-sm font-semibold">Correção da velocidade</span>
+        <span className="flex items-center gap-2">
+          <button type="button" aria-label="Diminuir correção da velocidade" onClick={() => step(-5)} className="btn-quiet min-h-10 px-3 font-bold">−5</button>
+          <span className="num min-w-20 text-center font-bold">{settings.speedCorrectionKmh > 0 ? "+" : ""}{settings.speedCorrectionKmh} km/h</span>
+          <button type="button" aria-label="Aumentar correção da velocidade" onClick={() => step(5)} className="btn-quiet min-h-10 px-3 font-bold">+5</button>
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-3 py-2">
+        <label htmlFor="odometro-km" className="text-sm font-semibold">
+          Quilometragem do app{shownKm !== null ? `: ${shownKm.toFixed(1).replace(".", ",")} km` : ""}
+        </label>
+        <span className="flex items-center gap-2">
+          <input
+            id="odometro-km"
+            inputMode="decimal"
+            placeholder="km do carro"
+            value={kmInput}
+            onChange={(e) => setKmInput(e.target.value)}
+            className="h-10 w-28 rounded-full border border-edge bg-raised px-3 text-sm"
+          />
+          <button
+            type="button"
+            className="btn-quiet min-h-10 px-3 font-bold"
+            onClick={() => {
+              const v = Number(kmInput.replace(",", "."));
+              if (Number.isFinite(v) && v >= 0) setSavedKm(setOdometerKm(v));
+            }}
+          >
+            Salvar
+          </button>
+        </span>
+      </div>
     </section>
   );
 }

@@ -76,6 +76,7 @@ export class NavEngine {
   private paused = false;
   private rate = 1;
   private lead = 1;
+  private speedCorrectionKmh = 30;
   private status: NavState["status"];
   private offCount = 0;
   private rerouting = false;
@@ -162,6 +163,9 @@ export class NavEngine {
   setLead(v: number) {
     this.lead = v;
   }
+  setSpeedCorrection(v: number) {
+    this.speedCorrectionKmh = v;
+  }
   rerouteFailed() {
     this.rerouting = false;
     this.offCount = 0;
@@ -173,6 +177,7 @@ export class NavEngine {
     this.reroutes = prev.reroutes + 1;
     this.speed = prev.speed;
     this.rate = prev.rate;
+    this.speedCorrectionKmh = prev.speedCorrectionKmh;
     this.fuser = prev.fuser; // keep fusion state for continuity
     // Sem isto, o trecho dirigido durante o recálculo sumia da quilometragem.
     this.lastFix = prev.lastFix;
@@ -566,7 +571,7 @@ export class NavEngine {
       rate: this.rate,
       at: this.at,
       // GPS real leva a correção de +30 km/h; simulação mostra a velocidade da rota.
-      speedKmh: this.mode === "gps" ? calibratedSpeedKmh(this.speed * 3.6) : Math.round(this.speed * 3.6),
+      speedKmh: this.mode === "gps" ? calibratedSpeedKmh(this.speed * 3.6, this.speedCorrectionKmh) : Math.round(this.speed * 3.6),
       accuracy: Math.round(this.accuracy),
       weakSignal: this.mode === "gps" && this.status === "active" && (this.gpsQuality === "fraca" || this.gpsQuality === "sem sinal" || this.accuracy > 32),
       offRoute: this.offCount >= 3,

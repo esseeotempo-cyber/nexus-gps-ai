@@ -5,7 +5,7 @@
 export const SPEED_CORRECTION_KMH = 30;
 const MOVING_KMH = 3;
 
-export function calibratedSpeedKmh(rawKmh: number): number {
+export function calibratedSpeedKmh(rawKmh: number, correctionKmh: number = SPEED_CORRECTION_KMH): number {
   if (!Number.isFinite(rawKmh) || rawKmh <= MOVING_KMH) return 0;
-  return Math.round(rawKmh + SPEED_CORRECTION_KMH);
+  return Math.max(0, Math.round(rawKmh + correctionKmh));
 }
