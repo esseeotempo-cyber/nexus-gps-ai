@@ -20,7 +20,7 @@ export const settingsSchema = z.object({
   /** URI da voz TTS escolhida no dispositivo; vazio seleciona automaticamente. */
   voiceName: z.string().max(256).default(""),
   /** Multiplicador da antecedência das instruções. */
-  lead: z.number().min(0.7).max(1.6).default(1.3),
+  lead: z.number().min(0.7).max(1.6).default(1.6),
   /** Ajusta a antecedência automaticamente pelas viagens gravadas. */
   adaptive: z.boolean().default(true),
   /** LGPD: gravar o resumo das viagens só com consentimento explícito. */
