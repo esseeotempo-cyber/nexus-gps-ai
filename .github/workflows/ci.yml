@@ -2,9 +2,9 @@ name: Nexus GPS AI - validação
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/saved-offline-routes-2026-12-29]
   pull_request:
-    branches: [main]
+    branches: [main, work/android-offline-map-2026-12-29]
   workflow_dispatch:
 
 permissions:
@@ -50,6 +50,7 @@ jobs:
 
       - name: Verificar cache de mapas offline no Android
         run: node scripts/test-offline-map.mjs
+
       - name: Testar healthcheck HTTP
         shell: bash
         run: |
