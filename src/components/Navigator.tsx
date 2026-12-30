@@ -1171,7 +1171,7 @@ export default function Navigator({
           />
           {driver && <DriverView engine={engine} nav={navRef} routeKey={routeKey} camera={camera} />}
 
-          {!navigating && (
+          {!navigating && !free && (
             <>
               <div className="absolute top-3 right-3 z-10 flex flex-col items-end gap-2">
                 <ViewSwitch modes={modes} value={shownView} onChange={(view) => update({ view: view === "aerial" ? "driver" : view })} />
