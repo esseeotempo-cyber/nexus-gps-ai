@@ -341,7 +341,7 @@ export class NavEngine {
     const dt = this.lastFix ? (now - this.lastFix) / 1000 : 0;
     // Speed: prefer fused speed, but clamp to plausible vs position delta
     let nextSpeed = fused.speed;
-    if (dt > 0 && dt <= 180 && this.status === "active") {
+    if (dt > 0 && this.status === "active") {
       // Quilometragem: antes, fix com mais de 4 s de intervalo era descartado
       // inteiro (tela apagada/sinal fraco = km perdidos; carro 40, app 29).
       // Agora o trecho conta sempre, limitado ao fisicamente plausível:
@@ -361,6 +361,9 @@ export class NavEngine {
         meters = Math.min(gpsDelta, Math.max(cap, Math.min(hardCap, gpsDelta)));
       } else if (routeDelta >= 0) {
         meters = Math.min(routeDelta, Math.max(cap, Math.min(hardCap, routeDelta)));
+        // Salto de projeção sem deslocamento real não vira km: o avanço na
+        // rota não pode passar muito do deslocamento do GPS (curva inclusa).
+        if (this.lastPos) meters = Math.min(meters, gpsDelta * 1.4 + 60);
         // GPS esparso corta curva na projeção; a velocidade média corrige.
         if (dt > 4) meters = Math.max(meters, Math.min(avgSpeed * dt, hardCap));
       } else {
