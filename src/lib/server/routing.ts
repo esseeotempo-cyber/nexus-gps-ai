@@ -16,7 +16,7 @@ export type RouteRequest = {
   profile: Profile;
 };
 
-type Draft = Pick<RouteOption, "id" | "provider" | "coords" | "duration" | "steps">;
+type Draft = Pick<RouteOption, "id" | "provider" | "coords" | "duration" | "steps"> & { distance?: number };
 
 /* ---------------------------------- OSRM --------------------------------- */
 
@@ -28,7 +28,7 @@ type OsrmStep = {
   maneuver: { type: string; modifier?: string; exit?: number };
   intersections: { lanes?: { valid: boolean; indications: string[] }[] }[];
 };
-type OsrmResponse = { code: string; routes?: { duration: number; legs: { steps: OsrmStep[] }[] }[] };
+type OsrmResponse = { code: string; routes?: { duration: number; distance?: number; legs: { steps: OsrmStep[] }[] }[] };
 
 const OSRM_KIND: Record<string, ManeuverKind> = {
   depart: "depart",
@@ -90,7 +90,7 @@ async function osrm(req: RouteRequest): Promise<Draft[]> {
       );
       steps.push({ kind, dir, name: step.name, ref: step.ref ?? "", at: cum[at], exit: step.maneuver.exit, lanes });
     }
-    return { id: `osrm-${index}`, provider: "OSRM", coords, duration: r.duration, steps };
+    return { id: `osrm-${index}`, provider: "OSRM", coords, duration: r.duration, distance: r.distance, steps };
   });
 }
 
@@ -104,7 +104,7 @@ type ValhallaManeuver = {
   roundabout_exit_count?: number;
   lanes?: { directions: number; valid?: number; active?: number }[];
 };
-type ValhallaTrip = { legs: { shape: string; maneuvers: ValhallaManeuver[] }[]; summary: { time: number } };
+type ValhallaTrip = { legs: { shape: string; maneuvers: ValhallaManeuver[] }[]; summary: { time: number; length?: number } };
 type ValhallaResponse = { trip?: ValhallaTrip; alternates?: { trip: ValhallaTrip }[] };
 
 const V: Record<number, [ManeuverKind, Direction]> = {
@@ -184,7 +184,8 @@ function parseTrip(trip: ValhallaTrip, index: number): Draft {
       lanes: lanes?.some((l) => l.valid) ? lanes : undefined,
     });
   }
-  return { id: `valhalla-${index}`, provider: "Valhalla", coords, duration: trip.summary.time, steps };
+  // summary.length vem em km (units: "kilometers").
+    return { id: `valhalla-${index}`, provider: "Valhalla", coords, duration: trip.summary.time, distance: trip.summary.length ? trip.summary.length * 1000 : undefined, steps };
 }
 
 async function valhalla(req: RouteRequest): Promise<Draft[]> {
@@ -391,6 +392,11 @@ export async function computeRoutes(req: RouteRequest): Promise<RoutesResponse> 
         spans[spans.length - 1].t = Math.round(duration);
       }
     }
+    // Distância oficial do motor: somar a linha desenhada corta as curvas
+    // (geometria simplificada) e subcontava a viagem em vários km.
+    const official = draft.distance;
+    const routeDistance =
+      official && official > path.length * 0.85 && official < path.length * 1.2 ? official : path.length;
     const maneuvers = draft.steps.filter(needsPrompt).map((s) => s.at);
     const curves = detectCurves(path, maneuvers, spans);
     const incidents = onRoute(live.items, path);
@@ -401,7 +407,7 @@ export async function computeRoutes(req: RouteRequest): Promise<RoutesResponse> 
     const reported = incidents.filter((x) => !x.delayS);
     const factors: RouteOption["factors"] = [
       { label: "Tempo", value: fmtDuration(duration + delay), penalty: ((duration + delay) / 60) * w.time },
-      { label: "Distância", value: fmtDistance(path.length), penalty: (path.length / 1000) * w.km },
+      { label: "Distância", value: fmtDistance(routeDistance), penalty: (routeDistance / 1000) * w.km },
       {
         label: "Curvas fechadas",
         value: risky ? `${risky} no trajeto` : "Nenhuma relevante",
@@ -428,7 +434,7 @@ export async function computeRoutes(req: RouteRequest): Promise<RoutesResponse> 
       provider: draft.provider,
       via: viaOf(draft.steps, path.length),
       coords: draft.coords,
-      distance: path.length,
+      distance: routeDistance,
       duration,
       delay,
       steps: draft.steps,
