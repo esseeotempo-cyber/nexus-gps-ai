@@ -32,7 +32,11 @@ export async function fetchJson<T>(
   } catch {
     throw new UpstreamError(`Sem resposta de ${new URL(url).host}`);
   }
-  if (!res.ok) throw new UpstreamError(`${new URL(url).host} respondeu ${res.status}`);
+  if (!res.ok) {
+    // Inclui o motivo do provedor (sem segredos) para diagnóstico nos logs.
+    const detail = (await res.text().catch(() => "")).slice(0, 300).replace(/\s+/g, " ").trim();
+    throw new UpstreamError(`${new URL(url).host} respondeu ${res.status}${detail ? `: ${detail}` : ""}`);
+  }
   const value = (await res.json()) as T;
   if (opts.ttl) {
     if (cache.size > 400) {
