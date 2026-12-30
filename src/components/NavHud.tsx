@@ -197,7 +197,7 @@ export function TripBar({
   onEnd: () => void;
 }) {
   const total = route.distance || 1;
-  const pct = Math.min(100, (nav.at / total) * 100);
+  const pct = Math.min(100, Math.max(0, (1 - nav.remainingM / total) * 100));
   const live = traffic?.live ?? null;
   const trafficLabel =
     traffic === null

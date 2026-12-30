@@ -1,4 +1,4 @@
-import { angleDiff, Path, spanAt } from "@/lib/geo";
+import { angleDiff, distance, Path, spanAt } from "@/lib/geo";
 import { Guidance, type Prompt, type Stage } from "@/lib/guidance";
 import type { Curve, LngLat, RoadSpan, RouteOption, Step } from "@/lib/types";
 import { GpsFuser, type FusionResult } from "./gpsFusion";
@@ -80,6 +80,10 @@ export class NavEngine {
   private rerouting = false;
   private lastFix = 0;
   private fixAt = 0;
+  private lastPos: LngLat | null = null;
+  private lastFixStamp = 0;
+  /** Depois de um recálculo, o primeiro fix fecha o trecho desde o motor anterior. */
+  private gapPending = false;
   private fuser = new GpsFuser();
   private watch: number | null = null;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -169,6 +173,11 @@ export class NavEngine {
     this.speed = prev.speed;
     this.rate = prev.rate;
     this.fuser = prev.fuser; // keep fusion state for continuity
+    // Sem isto, o trecho dirigido durante o recálculo sumia da quilometragem.
+    this.lastFix = prev.lastFix;
+    this.lastPos = prev.lastPos;
+    this.lastFixStamp = prev.lastFixStamp;
+    this.gapPending = prev.lastPos !== null;
   }
 
   summary(): DriveSummary {
@@ -264,6 +273,9 @@ export class NavEngine {
   }
 
   private onFix(p: GeolocationPosition) {
+    // watchPosition e o poll de reserva entregam o mesmo fix duas vezes.
+    if (p.timestamp && p.timestamp === this.lastFixStamp) return;
+    this.lastFixStamp = p.timestamp;
     this.gpsError = null;
     const now = performance.now();
     const routeHeading = this.path.headingAt(this.at, 8);
@@ -289,7 +301,9 @@ export class NavEngine {
 
     // Map matching with heading-aware window
     // Prefer local window first to avoid jumping to parallel road
-    let snap = this.path.snap(here, Math.max(0, this.at - 90), this.at + 650);
+    const sinceFix = this.lastFix ? (now - this.lastFix) / 1000 : 0;
+    const windowAhead = Math.max(650, Math.min(this.path.length, sinceFix * 45 + 250));
+    let snap = this.path.snap(here, Math.max(0, this.at - 90), this.at + windowAhead);
     // If offset large, try global but with heading penalty
     if (snap.offset > 28) {
       const global = this.path.snap(here);
@@ -327,19 +341,45 @@ export class NavEngine {
     const dt = this.lastFix ? (now - this.lastFix) / 1000 : 0;
     // Speed: prefer fused speed, but clamp to plausible vs position delta
     let nextSpeed = fused.speed;
-    if (dt > 0 && dt < 4) {
-      const distDelta = Math.max(0, snap.at - this.fixAt);
-      const posSpeed = distDelta / dt;
-      // If fused speed diverges wildly from pos speed and accuracy poor, blend
-      if (Math.abs(nextSpeed - posSpeed) > 5 && fused.accuracy > 20) {
+    if (dt > 0 && dt <= 180 && this.status === "active") {
+      // Quilometragem: antes, fix com mais de 4 s de intervalo era descartado
+      // inteiro (tela apagada/sinal fraco = km perdidos; carro 40, app 29).
+      // Agora o trecho conta sempre, limitado ao fisicamente plausível:
+      // teto pela velocidade no intervalo, sem contar salto de GPS nem
+      // tremida parado, e descontando correção para trás.
+      const routeDelta = snap.at - this.fixAt;
+      const gpsDelta = this.lastPos ? distance(this.lastPos, here) : 0;
+      const avgSpeed = (this.speed + nextSpeed) / 2;
+      const cap = Math.max(20, Math.max(this.speed, nextSpeed) * dt * 1.6 + 15, 12 * dt + 15);
+      const hardCap = 75 * dt + 20;
+      let meters: number;
+      if (this.gapPending) {
+        // Recálculo: a rota mudou, vale o deslocamento real do GPS.
+        meters = Math.min(gpsDelta, hardCap);
+      } else if (snap.offset > limit) {
+        // Fora da rota (desvio): conta o que o carro andou de verdade.
+        meters = Math.min(gpsDelta, Math.max(cap, Math.min(hardCap, gpsDelta)));
+      } else if (routeDelta >= 0) {
+        meters = Math.min(routeDelta, Math.max(cap, Math.min(hardCap, routeDelta)));
+        // GPS esparso corta curva na projeção; a velocidade média corrige.
+        if (dt > 4) meters = Math.max(meters, Math.min(avgSpeed * dt, hardCap));
+      } else {
+        meters = Math.max(routeDelta, -Math.min(30, cap));
+      }
+      const stopped = this.speed < 0.7 && nextSpeed < 0.7;
+      if (stopped && Math.abs(meters) < 8) meters = 0;
+      const posSpeed = Math.max(0, routeDelta) / dt;
+      if (dt < 4 && Math.abs(nextSpeed - posSpeed) > 5 && fused.accuracy > 20) {
         nextSpeed = nextSpeed * 0.35 + posSpeed * 0.65;
       }
-      this.account(dt, this.speed, nextSpeed, distDelta);
+      this.account(dt, this.speed, nextSpeed, meters);
+      this.gapPending = false;
     }
     nextSpeed = Math.min(70, Math.max(0, nextSpeed));
     this.speed = nextSpeed;
     this.lastFix = now;
     this.fixAt = snap.at;
+    this.lastPos = here;
 
     // Snap-lock: when GPS is imprecise, stay on route geometry, not raw
     // This is the key to "imprecise" fix: never show raw off-road jitter
@@ -377,7 +417,7 @@ export class NavEngine {
   private account(dt: number, before: number, after: number, meters: number) {
     const s = this.stats;
     s.seconds += dt;
-    s.meters += meters;
+    s.meters = Math.max(0, s.meters + meters);
     const limit = spanAt(this.route.spans, this.at)?.limit;
     if (limit && after * 3.6 > limit * 1.08) s.over += dt;
     s.brakeCooldown = Math.max(0, s.brakeCooldown - dt);
@@ -501,7 +541,9 @@ export class NavEngine {
     this.lastPublish = performance.now();
     const n = this.guidance.next();
     const spans = this.route.spans;
-    const remainingM = Math.max(0, this.path.length - this.at);
+    // Distância oficial do motor de rotas (a linha desenhada corta curvas).
+    const scale = this.path.length > 0 ? this.route.distance / this.path.length : 1;
+    const remainingM = Math.max(0, (this.path.length - this.at) * (scale > 0.8 && scale < 1.25 ? scale : 1));
     let remainingS = this.route.duration * (remainingM / (this.path.length || 1));
     const span = spanAt(spans, this.at);
     if (spans && span) {
