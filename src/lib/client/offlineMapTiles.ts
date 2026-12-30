@@ -8,6 +8,10 @@ export type LocalMap = {
   bounds: [number, number, number, number];
 };
 
+// O cabeçalho do PMTiles cobre o extrato inteiro, com folga sobre SP, Argentina e
+// Paraguai, onde não há ruas. Com rede, só vale o local dentro da Região Sul.
+const SOUTH: LocalMap["bounds"] = [-57.65, -33.75, -48.02, -22.52];
+
 let protocol: Protocol | null = null;
 
 /**
@@ -44,10 +48,12 @@ export async function loadLocalMap(): Promise<LocalMap | null> {
   return null;
 }
 
-/** O mapa local vale sem rede, e com rede quando o centro está dentro da área do pacote. */
+/** O mapa local vale sem rede, e com rede quando o centro está no pacote e na Região Sul. */
 export function chooseLocalMap(local: LocalMap | null, [lng, lat]: [number, number]): LocalMap | null {
   if (!local) return null;
   if (!navigator.onLine) return local;
   const [west, south, east, north] = local.bounds;
-  return lng >= west && lng <= east && lat >= south && lat <= north ? local : null;
+  const inside = lng >= Math.max(west, SOUTH[0]) && lng <= Math.min(east, SOUTH[2]) &&
+    lat >= Math.max(south, SOUTH[1]) && lat <= Math.min(north, SOUTH[3]);
+  return inside ? local : null;
 }

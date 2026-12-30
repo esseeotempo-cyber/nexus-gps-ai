@@ -13,7 +13,8 @@ const app = `http://localhost:${port}`;
 // URL publicada de verdade: o navegador precisa trocá-la pela rota do próprio app.
 const published = "https://github.com/esseeotempo-cyber/nexus-gps-ai/releases/download/offline-south-current/br-sul.pmtiles";
 const upstreamPort = port + 1;
-const archive = makePmtiles();
+// Como no pacote real, o cabeçalho cobre além da Região Sul (inclui São Paulo).
+const archive = makePmtiles([-59.55, -34.86, -44.25, -22.51]);
 const sha = createHash("sha256").update(archive).digest("hex");
 const catalog = JSON.parse(readFileSync("public/catalog/manifest.json", "utf8"));
 Object.assign(catalog.packages.find((p) => p.id === "br-sul"), {
@@ -42,6 +43,9 @@ async function stopServer() {
 
 const json = (body) => ({ contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(body) });
 const ranges = [];
+const methods = [];
+let closedUpstream;
+const upstreamClosed = new Promise((resolve) => { closedUpstream = resolve; });
 let cdnMode = "truncated";
 // O Playwright continua respondendo ao service worker com setOffline; as rotas precisam cair também.
 let offline = false;
@@ -51,11 +55,23 @@ const upstream = createServer((request, response) => {
   if (request.url !== "/br-sul.pmtiles") return response.writeHead(404).end();
   const range = request.headers.range;
   ranges.push(range ?? null);
+  methods.push(request.method);
+  if (cdnMode === "slow") {
+    response.on("close", closedUpstream);
+    return response.writeHead(200).write(archive.subarray(0, 100));
+  }
+  if (request.method === "HEAD") return response.writeHead(200, { "Content-Length": archive.length, "Accept-Ranges": "bytes" }).end();
+  if (cdnMode === "ok" && range && Number(range.match(/bytes=(\d+)-/)[1]) >= archive.length) {
+    return response.writeHead(416, { "Content-Range": `bytes */${archive.length}` }).end("erro do armazenamento");
+  }
   if (cdnMode === "truncated") return response.writeHead(200).end(archive.subarray(0, 100));
   if (cdnMode === "corrupt") return response.writeHead(200).end(Buffer.alloc(archive.length, 1));
-  const start = range ? Number(range.match(/bytes=(\d+)-/)[1]) : 0;
-  response.writeHead(range ? 206 : 200, range ? { "Content-Range": `bytes ${start}-${archive.length - 1}/${archive.length}` } : {});
-  response.end(archive.subarray(start));
+  const [, from, to] = range?.match(/bytes=(\d+)-(\d*)/) ?? [];
+  const start = Number(from ?? 0), end = to ? Number(to) : archive.length - 1;
+  response.writeHead(range ? 206 : 200, {
+    "Content-Length": end - start + 1, ...(range ? { "Content-Range": `bytes ${start}-${end}/${archive.length}` } : {}),
+  });
+  response.end(archive.subarray(start, end + 1));
 });
 
 async function run() {
@@ -69,6 +85,32 @@ async function run() {
   assert.equal(part.headers.get("content-range"), `bytes 7-${archive.length - 1}/${archive.length}`);
   assert.deepEqual(Buffer.from(await part.arrayBuffer()), archive.subarray(7));
   pass("a rota do app repassa o Range e recusa nomes fora da release");
+  const url = `${app}/api/offline-maps/br-sul.pmtiles`;
+  const closed = await fetch(url, { headers: { Range: "bytes=0-6" } });
+  assert.equal(closed.status, 206);
+  assert.equal((await closed.arrayBuffer()).byteLength, 7);
+  const calls = ranges.length;
+  for (const bad of ["bytes=-5", "bytes=0-1,3-4", "bytes=9-3", "bytes=abc"]) {
+    assert.equal((await fetch(url, { headers: { Range: bad } })).status, 416, bad);
+  }
+  assert.equal(ranges.length, calls, "Range inválido chegou à release");
+  const beyond = await fetch(url, { headers: { Range: `bytes=${archive.length}-` } });
+  assert.equal(beyond.status, 416);
+  assert.equal(beyond.headers.get("content-range"), `bytes */${archive.length}`);
+  assert.equal((await beyond.arrayBuffer()).byteLength, 0);
+  const head = await fetch(url, { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get("accept-ranges"), "bytes");
+  assert.equal(ranges.length, calls + 2);
+  assert.equal(methods.at(-1), "HEAD", "o HEAD abriu um download na release");
+  pass("intervalos inválidos recebem 416, e HEAD não baixa o arquivo");
+  cdnMode = "slow";
+  const abort = new AbortController();
+  const slow = await fetch(url, { signal: abort.signal });
+  await slow.body.getReader().read();
+  abort.abort();
+  await Promise.race([upstreamClosed, new Promise((_, reject) => setTimeout(() => reject(new Error("o download na release não foi cancelado")), 5000).unref())]);
+  pass("cancelar no cliente encerra o download na release");
   cdnMode = "truncated";
   browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -126,6 +168,14 @@ async function run() {
   await card.getByText("Mapa: no aparelho").waitFor();
   await card.getByText("Rotas: não publicado").waitFor();
   pass("retomada com Range, SHA-256 conferido e capacidades separadas no painel");
+
+  await context.grantPermissions(["geolocation"], { origin: app });
+  await context.setGeolocation({ latitude: -23.55, longitude: -46.63 });
+  await page.goto(app);
+  await page.locator('[data-map-source="local"]').waitFor();
+  await page.getByRole("button", { name: "Usar minha localização" }).click();
+  await page.locator('[data-map-source="online"]').waitFor();
+  pass("com rede e fora da Região Sul, o mapa volta ao online mesmo dentro do cabeçalho do pacote");
 
   // Área visível salva pelo botão precisa usar o mesmo TileJSON/caminho do mapa.
   await page.goto(app);
