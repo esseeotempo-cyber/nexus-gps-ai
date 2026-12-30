@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { api, errorText } from "@/lib/client/api";
+import { getOdometerKm } from "@/lib/client/odometer";
 import { PROFILES, VIEW_MODES, type Profile, type Settings, type ViewMode } from "@/lib/settings";
 
 function Section({ title, text, children }: { title: string; text?: string; children: ReactNode }) {
@@ -49,6 +50,11 @@ export default function AccountPanel({
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
   const [code, setCode] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const odometerKm = useSyncExternalStore(
+    () => () => {},
+    () => getOdometerKm(),
+    () => null,
+  );
 
   const run = async (job: () => Promise<unknown>, done?: string) => {
     setMessage(null);
@@ -144,6 +150,9 @@ export default function AccountPanel({
       </Section>
 
       <Section title="Condução adaptativa" text="Com sua permissão, o app grava um resumo de cada viagem com GPS (distância, tempo, freadas fortes e excesso de velocidade) e adianta as instruções quando isso ajuda. O trajeto nunca é gravado.">
+        {odometerKm !== null && (
+          <p className="num mb-3 text-lg font-bold">Quilometragem do app: {odometerKm.toFixed(1).replace(".", ",")} km</p>
+        )}
         <div className="divide-y divide-edge/50">
           <Switch label="Gravar resumo das viagens" on={settings.recordDrives} onChange={(recordDrives) => set({ recordDrives })} />
           <Switch

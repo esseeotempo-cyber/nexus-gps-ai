@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/lib/client/api";
 import { NavEngine, Voice, type Mode, type NavState } from "@/lib/client/engine";
+import { addDriveMeters } from "@/lib/client/odometer";
 import type { Camera as CameraMode } from "@/lib/client/world";
 import { encodePolyline, Path } from "@/lib/geo";
 import { fmtDistance, fmtDuration, fmtTime, INCIDENT_LABELS } from "@/lib/format";
@@ -750,6 +751,10 @@ export default function Navigator({
     radarAlerts.current.clear();
     voice.current?.stop();
     releaseWakeLock();
+    if (e.mode === "gps" && summary.distanceM > 500) {
+      const totalKm = addDriveMeters(summary.distanceM);
+      notify(`Quilometragem do app: ${totalKm.toFixed(1).replace(".", ",")} km.`);
+    }
     if (user && settings.recordDrives && e.mode === "gps" && summary.distanceM > 500)
       api("/api/drives", { body: { destName: destination?.name ?? "Destino", ...summary } })
         .then(() => notify("Resumo da viagem gravado."))
