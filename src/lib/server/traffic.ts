@@ -178,7 +178,9 @@ export async function incidentsIn(boxes: BBox[]): Promise<{ items: Incident[]; t
           traffic.live = true;
           traffic.sources.push(name);
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          // Motivo nos logs do servidor (sem a chave) para diagnosticar fonte fora do ar.
+          console.error(`Trânsito: fonte ${name} falhou.`, error instanceof Error ? error.message : error);
           traffic.failed.push(name);
         }),
     );
