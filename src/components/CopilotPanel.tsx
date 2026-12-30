@@ -9,12 +9,40 @@ import type { CopilotAction, CopilotReply, Poi } from "@/lib/types";
 type Message = { role: "user" | "assistant"; content: string; tools?: string[]; engine?: string; actions?: CopilotAction[]; error?: boolean };
 
 const EXAMPLES = [
-  "Qual é o melhor caminho para Criciúma?",
-  "Existe algum acidente na minha rota?",
-  "Procure um posto de combustível",
-  "Estou perto de uma curva perigosa?",
-  "Encontre um restaurante no caminho",
+  "Me leva para Criciúma sem pedágio",
+  "Começa a navegação",
+  "Passa num posto antes",
+  "Usa a rota mais rápida",
+  "Câmera interna e fotos reais da rua",
+  "Evita pedágio e avisa mais cedo",
 ];
+
+/** Comandos que trocam a rota durante a navegação pedem confirmação fora do modo assume. */
+function needsConfirmation(a: CopilotAction, navigating: boolean, assumes: boolean): boolean {
+  if (!navigating || assumes) return false;
+  if (a.type === "routes") return true;
+  return (
+    a.type === "control" &&
+    ["add-stop", "select-route", "clear-route", "swap-origin-destination"].includes(a.control.command)
+  );
+}
+
+function confirmationLabel(a: CopilotAction): string {
+  if (a.type === "routes") return `Trocar para esta rota (${fmtDuration(a.result.routes[0].duration + a.result.routes[0].delay)})`;
+  if (a.type !== "control") return "Aplicar";
+  switch (a.control.command) {
+    case "add-stop":
+      return `Adicionar parada: ${a.control.place.name}`;
+    case "select-route":
+      return `Trocar para a rota ${{ fastest: "mais rápida", shortest: "mais curta", cheapest: "mais barata", first: "recomendada" }[a.control.criterion]}`;
+    case "clear-route":
+      return "Encerrar e limpar a rota";
+    case "swap-origin-destination":
+      return "Inverter origem e destino";
+    default:
+      return "Aplicar";
+  }
+}
 
 type Recognition = {
   lang: string;
@@ -65,6 +93,7 @@ export default function CopilotPanel({
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceError, setVoiceError] = useState("");
+  const [applied, setApplied] = useState<Set<string>>(new Set());
   const rec = useRef<Recognition | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
@@ -94,7 +123,7 @@ export default function CopilotPanel({
       speak(r.reply);
       // No comando, a Muse assume o app e aplica tudo; fora dele, trocar
       // de rota durante a navegação exige confirmação do motorista.
-      r.actions.filter((a) => assumes || !(navigating && a.type === "routes")).forEach(onAction);
+      r.actions.filter((a) => !needsConfirmation(a, navigating, assumes)).forEach(onAction);
     } catch (err) {
       setMessages((m) => [...m, { role: "assistant", content: errorText(err), error: true }]);
     } finally {
@@ -169,7 +198,7 @@ export default function CopilotPanel({
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-live="polite">
         {!messages.length && (
           <div>
-            <p className="mb-3 text-lg">Oi! Eu sou a Muse. Pergunta sobre a viagem que eu consulto o mapa, as rotas, os radares e os alertas de verdade pra você.</p>
+            <p className="mb-3 text-lg">Oi! Eu sou a Muse e assumo o app inteiro: traço rotas, começo a navegação, adiciono paradas, troco câmera e configurações e consulto radares, alertas e clima de verdade pra você.</p>
             <ul className="space-y-2">
               {EXAMPLES.map((e) => (
                 <li key={e}>
@@ -197,12 +226,24 @@ export default function CopilotPanel({
                 </p>
               )}
               {m.actions?.map((a, j) => {
-                if (a.type === "routes" && navigating && !assumes)
+                if (needsConfirmation(a, navigating, assumes)) {
+                  const key = `${i}-${j}`;
                   return (
-                    <button key={j} type="button" onClick={() => onUseRoute(a)} className="btn-primary mt-2">
-                      Trocar para esta rota ({fmtDuration(a.result.routes[0].duration + a.result.routes[0].delay)})
+                    <button
+                      key={j}
+                      type="button"
+                      disabled={applied.has(key)}
+                      onClick={() => {
+                        setApplied((prev) => new Set(prev).add(key));
+                        if (a.type === "routes") onUseRoute(a);
+                        else onAction(a);
+                      }}
+                      className="btn-primary mt-2 disabled:opacity-50"
+                    >
+                      {applied.has(key) ? "Aplicado" : confirmationLabel(a)}
                     </button>
                   );
+                }
                 if (a.type === "pois")
                   return (
                     <ul key={j} className="mt-2 space-y-1.5">

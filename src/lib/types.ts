@@ -161,11 +161,43 @@ export type StreetPhoto = {
   distance: number;
 };
 
+/** Ajustes que a Muse pode mudar nas configurações do app. */
+export type CopilotSettingsPatch = {
+  profile?: "equilibrada" | "rapida" | "segura" | "economica";
+  avoidTolls?: boolean;
+  avoidHighways?: boolean;
+  voice?: boolean;
+  /** Antecedência absoluta dos avisos (0,7 a 1,6). */
+  lead?: number;
+  /** Ajuste relativo da antecedência: positivo avisa mais cedo. */
+  leadDelta?: number;
+  recordDrives?: boolean;
+};
+
+/**
+ * Controle total do app pela copiloto: cada comando reaproveita uma função
+ * real do Navigator (iniciar, paradas, câmera, diálogos, gravação etc.).
+ */
+export type CopilotControl =
+  | { command: "start-navigation"; mode?: "gps" | "simulation" }
+  | { command: "select-route"; criterion: "fastest" | "shortest" | "cheapest" | "first" }
+  | { command: "add-stop"; place: PlaceHit }
+  | { command: "clear-route" }
+  | { command: "swap-origin-destination" }
+  | { command: "follow"; on: boolean }
+  | { command: "camera"; camera: "chase" | "cockpit" }
+  | { command: "street-photos"; on: boolean }
+  | { command: "open-dialog"; dialog: "report" | "share" }
+  | { command: "trail-recording"; on: boolean }
+  | { command: "compass"; on: boolean }
+  | { command: "settings"; patch: CopilotSettingsPatch };
+
 export type CopilotAction =
   | { type: "routes"; destination: PlaceHit; result: RoutesResponse; avoidTolls: boolean; avoidHighways: boolean }
   | { type: "pois"; items: Poi[] }
   | { type: "view"; view: "2d" | "physical" | "aerial" | "driver" }
   | { type: "voice"; on: boolean }
-  | { type: "stop" };
+  | { type: "stop" }
+  | { type: "control"; control: CopilotControl };
 
 export type CopilotReply = { reply: string; actions: CopilotAction[]; tools: string[]; engine: string };

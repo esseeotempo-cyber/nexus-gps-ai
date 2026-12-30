@@ -5,7 +5,7 @@ import { places } from "@/db/schema";
 import { decodePolyline, Path } from "@/lib/geo";
 import { fmtDistance, fmtDuration, fmtTime, INCIDENT_LABELS, POI_LABELS } from "@/lib/format";
 import type { Profile } from "@/lib/settings";
-import type { CopilotAction, CopilotReply, LngLat, PlaceHit, PoiCategory } from "@/lib/types";
+import type { CopilotAction, CopilotControl, CopilotReply, CopilotSettingsPatch, LngLat, PlaceHit, PoiCategory } from "@/lib/types";
 import { fetchJson, latSchema, lngSchema } from "./http";
 import { findPois, geocode, reverse, weatherAt } from "./places";
 import { computeRoutes } from "./routing";
@@ -174,6 +174,57 @@ async function whereAmI(s: Session): Promise<string> {
   return `Você está perto de ${hit.name}${hit.detail ? `, ${hit.detail}` : ""}${sourceNote[s.ctx.positionSource]}.`;
 }
 
+/* ------------------------- Controle total do app ------------------------- */
+
+/** Registra um comando de controle para o cliente aplicar e devolve a confirmação. */
+function control(s: Session, cmd: CopilotControl, reply: string, tool = "controle do app"): string {
+  s.tools.push(tool);
+  s.actions.push({ type: "control", control: cmd });
+  return reply;
+}
+
+function applySettings(s: Session, patch: CopilotSettingsPatch, reply: string): string {
+  return control(s, { command: "settings", patch }, reply, "configurações");
+}
+
+const PROFILE_LABELS: Record<NonNullable<CopilotSettingsPatch["profile"]>, string> = {
+  equilibrada: "equilibrada",
+  rapida: "mais rápida",
+  segura: "mais segura",
+  economica: "mais econômica",
+};
+
+const CRITERION_LABELS = {
+  fastest: "mais rápida",
+  shortest: "mais curta",
+  cheapest: "mais barata, com menos pedágio",
+  first: "recomendada",
+} as const;
+
+/** Adiciona parada em lugar nomeado ou no estabelecimento mais próximo da categoria. */
+async function addStop(s: Session, placeText: string, category?: PoiCategory): Promise<string> {
+  s.tools.push("paradas");
+  if (category) {
+    const ahead = s.ctx.trip ? decodePolyline(s.ctx.trip.ahead) : undefined;
+    const items = await findPois(category, s.ctx.position, ahead);
+    const label = POI_LABELS[category].toLowerCase();
+    if (!items.length)
+      return ahead
+        ? `Não achei ${label} a menos de 900 m da rota nos próximos 60 km para adicionar como parada.`
+        : `Não achei ${label} a até 8 km daqui para adicionar como parada.`;
+    const first = items[0];
+    s.actions.push({ type: "control", control: { command: "add-stop", place: first } });
+    return `Parada adicionada: ${first.name}, a ${fmtDistance(first.distance)} ${ahead ? "à frente na rota" : "daqui"}.`;
+  }
+  const place = await resolvePlace(s, placeText);
+  if (!place)
+    return /casa|trabalho/.test(plain(placeText))
+      ? `Você ainda não salvou "${placeText}". Cadastre em Lugares e eu adiciono como parada.`
+      : `Não encontrei "${placeText}" para adicionar como parada. Tente incluir a cidade ou o estado.`;
+  s.actions.push({ type: "control", control: { command: "add-stop", place } });
+  return `Parada adicionada: ${place.name}. Recalculo a rota passando por lá.`;
+}
+
 /* --------------------------- Interpretador local --------------------------- */
 
 export function plain(text: string): string {
@@ -188,13 +239,13 @@ export function plain(text: string): string {
 const POI_WORDS: [RegExp, PoiCategory][] = [
   [/recarga|carregador|eletroposto|carro eletrico/, "charging"],
   [/\bposto(?! de saude)|combustivel|gasolina|etanol|diesel|abastec/, "fuel"],
-  [/restaurante|comer|almoc|jantar|lanchonete|pizzaria/, "restaurant"],
+  [/restaurante|comer|comida|almoc|jantar|janta|lanche|lanchonete|pizzaria/, "restaurant"],
   [/\bcafe\b|cafeteria|padaria/, "cafe"],
-  [/hotel|pousada|dormir|hosped/, "hotel"],
+  [/hotel|pousada|motel|dormir|hosped/, "hotel"],
   [/farmacia|remedio/, "pharmacy"],
   [/hospital|pronto.socorro|emergencia|posto de saude/, "hospital"],
   [/estaciona/, "parking"],
-  [/oficina|mecanico|borrachar/, "repair"],
+  [/oficina|mecanico|borrachar|pneu|guincho/, "repair"],
 ];
 
 const DEST =
@@ -220,10 +271,116 @@ async function interpret(s: Session, message: string): Promise<string> {
     s.actions.push({ type: "stop" });
     return "Navegação encerrada.";
   }
-  if (/(modo|visao|vista|mapa|camera).*(motorista|imersiv|aere|2d|plano|tradicional|3d)/.test(t)) {
-    const view = /2d|plano|tradicional/.test(t) ? "2d" : /aere/.test(t) ? "aerial" : "driver";
+
+  /* Controle total: comandos diretos sobre as funções do app. */
+  const off = /\b(desliga|desligar|fecha|fechar|esconde|esconder|tira|tirar|para de|parar de|encerra|encerrar|termina|terminar)\b/.test(t);
+  if (/simul\w+.*(rota|navega|viagem|trajeto)|^(simula|simular)( a rota| a navegacao)?$/.test(t))
+    return control(s, { command: "start-navigation", mode: "simulation" }, "Simulação iniciada. É só acompanhar o carro.");
+  if (
+    /(comec\w+|inici\w+|liga\w*|bora|vamos|partiu).*(navega|rota|viagem|trajeto)/.test(t) ||
+    /^(vamos|bora|partiu|pode ir|comeca|inicia|vai)( la| ai| agora| nessa)?$/.test(t)
+  )
+    return control(s, { command: "start-navigation", mode: "gps" }, "Navegação iniciada. Boa viagem, eu fico de olho no caminho.");
+
+  // Parada: "passa no posto X antes", "adiciona parada em Y", "para num restaurante antes".
+  const stopMatch =
+    t.match(/(?:adiciona|inclui|coloca|bota|poe)\w*\s+(?:uma\s+)?parada\s+(?:em|no|na|ao|a|num|numa)\s+(.+)$/) ??
+    t.match(/(?:passa|passar|para|parar)\s+(?:antes\s+)?(?:em|no|na|ao|a|num|numa)\s+(.+?)(?:\s+antes)?$/);
+  if (stopMatch) {
+    const wanted = stopMatch[1].replace(/\s+antes$/, "").trim();
+    const category = POI_WORDS.find(([re]) => re.test(wanted))?.[1];
+    const generic = /^(um|uma|algum|alguma|o|a)?\s*(posto( de combustivel| de gasolina)?|restaurante|cafe|hotel|farmacia|hospital|estacionamento|oficina|carregador|recarga( eletrica)?)$/.test(wanted);
+    if (category && generic) return addStop(s, wanted, category);
+    const start = plain(message.normalize("NFC")).indexOf(wanted);
+    const original = start >= 0 ? message.normalize("NFC").slice(start, start + wanted.length) : wanted;
+    return addStop(s, original.replace(/\s+antes$/i, "").trim());
+  }
+
+  if (/(limpa|apaga|remove|tira|exclui)\w*\s+(a\s+|o\s+)?(rota|destino|trajeto)\b/.test(t))
+    return control(s, { command: "clear-route" }, "Rota limpa. Para onde vamos agora?");
+  if (/(inverte|inverter|troca|trocar)\w*\s+.*(origem|destino|sentido)|inverte a rota|rota de volta|volta pelo mesmo caminho|sentido contrario/.test(t))
+    return control(s, { command: "swap-origin-destination" }, "Inverti origem e destino e recalculo a rota.");
+
+  // Alternativa de rota já calculada (sem destino novo na frase).
+  const criterion = /mais rapida|menor tempo|chegar (mais )?cedo|mais veloz/.test(t)
+    ? ("fastest" as const)
+    : /mais curta|menor distancia|menos km/.test(t)
+      ? ("shortest" as const)
+      : /mais barata|mais economica|menor pedagio|menos pedagio/.test(t)
+        ? ("cheapest" as const)
+        : /primeira (rota|alternativa|opcao)|rota (recomendada|original|principal)/.test(t)
+          ? ("first" as const)
+          : null;
+  const profileMatch = t.match(/(?:perfil|modo)\s+(?:de rota\s+)?(equilibrad\w+|rapid\w+|segur\w+|economic\w+)/);
+  if (profileMatch) {
+    const profile = profileMatch[1].startsWith("equilibrad")
+      ? ("equilibrada" as const)
+      : profileMatch[1].startsWith("rapid")
+        ? ("rapida" as const)
+        : profileMatch[1].startsWith("segur")
+          ? ("segura" as const)
+          : ("economica" as const);
+    return applySettings(s, { profile }, `Perfil de rota ${PROFILE_LABELS[profile]} ativado.`);
+  }
+  if (/rota (mais )?segura|prioriza\w*\s+(a\s+)?seguranca/.test(t))
+    return applySettings(s, { profile: "segura" }, "Perfil de rota mais segura ativado.");
+  if (criterion && /(rota|alternativa|caminho|opcao|escolh\w+|troc\w+|usa\b|pega|fica com|vai pel[ao]|quero (a|o))/.test(t))
+    return control(s, { command: "select-route", criterion }, `Escolhi a rota ${CRITERION_LABELS[criterion]}.`);
+
+  if (/(para|parar|deixa|deixar) de seguir|nao segue|libera o mapa|solta o mapa/.test(t))
+    return control(s, { command: "follow", on: false }, "Parei de seguir o carro. O mapa fica onde você deixar.");
+  if (/recentraliza|segue o carro|volta a seguir|seguir o carro|acompanha o carro|centra no carro/.test(t))
+    return control(s, { command: "follow", on: true }, "Recentralizei no carro e volto a acompanhar você.");
+  if (/camera (interna|de dentro|do motorista|no painel)|cockpit|dentro do carro|visao interna/.test(t))
+    return control(s, { command: "camera", camera: "cockpit" }, "Câmera interna ativada, de dentro do carro.");
+  if (/camera (atras|externa|de fora)|atras do carro|visao externa/.test(t))
+    return control(s, { command: "camera", camera: "chase" }, "Câmera atrás do carro ativada.");
+  if (/fotos? (reais )?(da rua|da via|do local)|street ?view|rua de verdade/.test(t))
+    return control(
+      s,
+      { command: "street-photos", on: !off },
+      off ? "Fotos reais da rua fechadas." : "Abrindo as fotos reais da rua ao lado do mapa.",
+    );
+  if (/(registra|reporta|marca|quero avisar|avisa)\w*\s+.*(alerta|acidente|perigo|obra|congestionamento|interdicao|alagamento)|abrir? (o )?registrar alerta/.test(t))
+    return control(s, { command: "open-dialog", dialog: "report" }, "Abri o registro de alerta. Toque no tipo da ocorrência.");
+  if (/compartilh\w+.*(chegada|localizacao|rota|viagem)|manda (a\s+|minha\s+)?localizacao|compartilha com/.test(t))
+    return control(s, { command: "open-dialog", dialog: "share" }, "Abri o compartilhar chegada para você enviar o link.");
+  if (/(nao grava|para de gravar|desliga\w* a gravacao|encerra\w* a gravacao)\w*\s+.*viagens|grava\w*\s+(as\s+)?viagens|registra\w*\s+(as\s+)?viagens/.test(t)) {
+    const on = !/nao grava|para de gravar|desliga|encerra/.test(t);
+    return applySettings(s, { recordDrives: on }, on ? "Gravação das viagens ligada." : "Gravação das viagens desligada.");
+  }
+  if (/grava\w*\s+.*(trilha|trajeto|percurso)|gravacao de trilha|(para|parar|encerra\w*|termina\w*|desliga\w*)\s+.*(grava|trilha)/.test(t))
+    return control(
+      s,
+      { command: "trail-recording", on: !off },
+      off ? "Gravação de trilha encerrada e salva." : "Gravação de trilha iniciada.",
+    );
+  if (/bussola/.test(t))
+    return control(s, { command: "compass", on: !off }, off ? "Bússola desligada." : "Ligando a bússola.");
+
+  // Configurações sem destino na frase ("rota para X sem pedágio" cai no traçar rota).
+  const destEarly = destinationOf(message, t);
+  if (!destEarly && /pedagio/.test(t) && /(pode|aceita|permite|libera|nao evita|com pedagio)/.test(t))
+    return applySettings(s, { avoidTolls: false }, "Beleza, pedágio liberado nas próximas rotas.");
+  if (!destEarly && noTolls) return applySettings(s, { avoidTolls: true }, "Evitar pedágio ligado. Recalculo sem pedágio quando der.");
+  if (!destEarly && /(rodovia|autoestrada)/.test(t) && /(pode|aceita|permite|libera|nao evita)/.test(t))
+    return applySettings(s, { avoidHighways: false }, "Rodovias liberadas nas próximas rotas.");
+  if (!destEarly && noHighways) return applySettings(s, { avoidHighways: true }, "Evitar rodovias ligado.");
+  if (/(avisa|avisos?|instrucoes?|alertas?|antecedencia)\w*\s+.*(mais cedo|antes|maior|com antecedencia)|mais antecedencia/.test(t))
+    return applySettings(s, { leadDelta: 0.15 }, "Avisos mais cedo a partir de agora.");
+  if (/(avisa|avisos?|instrucoes?|alertas?|antecedencia)\w*\s+.*(mais tarde|menor|depois)|menos antecedencia|em cima da hora/.test(t))
+    return applySettings(s, { leadDelta: -0.15 }, "Avisos mais tarde, pertinho da manobra.");
+
+  if (/(modo|visao|vista|mapa|camera).*(motorista|imersiv|aere|fisico|2d|plano|tradicional|3d)/.test(t)) {
+    const view = /2d|plano|tradicional/.test(t) ? "2d" : /fisico/.test(t) ? "physical" : /aere/.test(t) ? "aerial" : "driver";
     s.actions.push({ type: "view", view });
-    return view === "2d" ? "Mapa 2D ativado." : view === "aerial" ? "Visão aérea 3D ativada." : "Visão do motorista ativada.";
+    return view === "2d"
+      ? "Mapa 2D ativado."
+      : view === "physical"
+        ? "Mapa físico ativado."
+        : view === "aerial"
+          ? "Visão aérea 3D ativada."
+          : "Visão do motorista ativada.";
   }
   if (/\b(silencio|mudo|desliga\w* (a )?voz|sem voz)/.test(t)) {
     s.actions.push({ type: "voice", on: false });
@@ -261,7 +418,7 @@ async function interpret(s: Session, message: string): Promise<string> {
   if (/^[\p{L}\d\s,.'-]{3,60}$/u.test(message.trim()) && t.split(/\s+/).length <= 4 && !/^(oi|ola|bom dia|boa tarde|boa noite|obrigad|ajuda|valeu|sim|nao|ok)/.test(t)) {
     return planRoute(s, message.trim());
   }
-  return "Oi, eu sou a Muse, sua copiloto. Posso traçar rotas, verificar alertas e radares, analisar curvas à frente, achar postos e restaurantes, e te dizer o clima e a hora de chegada. Tenta assim: \"me leva para Criciúma sem pedágio\".";
+  return "Oi, eu sou a Muse, sua copiloto e assumo o app inteiro: traço e troco rotas, adiciono paradas, começo e encerro a navegação, mudo câmera e visão, ligo fotos da rua, bússola e gravação de trilha, ajusto perfil, pedágio, voz e antecedência dos avisos, e ainda verifico alertas, radares, curvas, clima e chegada. Tenta assim: \"me leva para Criciúma sem pedágio\" e depois \"começa\".";
 }
 
 /* --------------------------- Modelo de linguagem --------------------------- */
@@ -295,6 +452,57 @@ const TOOLS = [
     { categoria: { type: "string", enum: Object.keys(POI_LABELS) } },
     ["categoria"],
   ),
+  fn(
+    "controlar_app",
+    "Executa um comando direto no app: iniciar navegação ou simulação com a rota ativa, escolher alternativa de rota, limpar a rota, inverter origem e destino, seguir ou parar de seguir o carro, trocar a câmera (atrás do carro ou interna), ligar/desligar fotos reais da rua, abrir registrar alerta ou compartilhar chegada, iniciar/parar gravação de trilha e ligar/desligar a bússola. Para escolher_rota, informe o critério.",
+    {
+      comando: {
+        type: "string",
+        enum: [
+          "iniciar_navegacao",
+          "iniciar_simulacao",
+          "encerrar_navegacao",
+          "escolher_rota",
+          "limpar_rota",
+          "inverter_origem_destino",
+          "seguir_carro",
+          "parar_de_seguir",
+          "camera_atras",
+          "camera_interna",
+          "ligar_fotos_da_rua",
+          "desligar_fotos_da_rua",
+          "registrar_alerta",
+          "compartilhar_chegada",
+          "gravar_trilha",
+          "parar_trilha",
+          "ligar_bussola",
+          "desligar_bussola",
+        ],
+      },
+      criterio: { type: "string", enum: ["mais_rapida", "mais_curta", "mais_barata", "recomendada"] },
+    },
+    ["comando"],
+  ),
+  fn(
+    "adicionar_parada",
+    "Adiciona uma parada à rota: informe o lugar pelo nome ou uma categoria para parar no estabelecimento mais próximo no caminho (ex.: posto de combustível).",
+    {
+      lugar: { type: "string", description: "Nome do lugar da parada, com cidade se souber" },
+      categoria: { type: "string", enum: Object.keys(POI_LABELS) },
+    },
+  ),
+  fn(
+    "ajustar_configuracao",
+    "Muda configurações do app: perfil de rota, evitar pedágio, evitar rodovias, voz, antecedência dos avisos (0.7 a 1.6, maior avisa mais cedo) e gravar o resumo das viagens.",
+    {
+      perfil: { type: "string", enum: ["equilibrada", "rapida", "segura", "economica"] },
+      evitar_pedagio: { type: "boolean" },
+      evitar_rodovias: { type: "boolean" },
+      voz: { type: "boolean" },
+      antecedencia: { type: "number", minimum: 0.7, maximum: 1.6 },
+      gravar_viagens: { type: "boolean" },
+    },
+  ),
   fn("curvas_a_frente", "Analisa curvas fechadas no trecho à frente."),
   fn("situacao_da_viagem", "Distância restante e previsão de chegada."),
   fn("clima", "Condição do tempo agora.", { lugar: { type: "string" } }),
@@ -310,6 +518,7 @@ async function runTool(s: Session, name: string, raw: string): Promise<string> {
   }
   const str = (k: string) => (typeof args[k] === "string" ? (args[k] as string).slice(0, 200) : "");
   const bool = (k: string) => (typeof args[k] === "boolean" ? (args[k] as boolean) : undefined);
+  const num = (k: string) => (typeof args[k] === "number" && Number.isFinite(args[k]) ? (args[k] as number) : undefined);
   try {
     switch (name) {
       case "tracar_rota":
@@ -319,6 +528,78 @@ async function runTool(s: Session, name: string, raw: string): Promise<string> {
       case "buscar_lugares": {
         const c = str("categoria");
         return c in POI_LABELS ? await searchPois(s, c as PoiCategory) : "Categoria desconhecida.";
+      }
+      case "controlar_app": {
+        const comando = str("comando");
+        const criterion =
+          str("criterio") === "mais_curta"
+            ? ("shortest" as const)
+            : str("criterio") === "mais_barata"
+              ? ("cheapest" as const)
+              : str("criterio") === "recomendada"
+                ? ("first" as const)
+                : ("fastest" as const);
+        switch (comando) {
+          case "iniciar_navegacao":
+            return control(s, { command: "start-navigation", mode: "gps" }, "Navegação iniciada com a rota ativa.");
+          case "iniciar_simulacao":
+            return control(s, { command: "start-navigation", mode: "simulation" }, "Simulação iniciada com a rota ativa.");
+          case "encerrar_navegacao":
+            s.tools.push("controle do app");
+            s.actions.push({ type: "stop" });
+            return "Navegação encerrada.";
+          case "escolher_rota":
+            return control(s, { command: "select-route", criterion }, `Rota ${CRITERION_LABELS[criterion]} selecionada.`);
+          case "limpar_rota":
+            return control(s, { command: "clear-route" }, "Rota e destino limpos.");
+          case "inverter_origem_destino":
+            return control(s, { command: "swap-origin-destination" }, "Origem e destino invertidos.");
+          case "seguir_carro":
+            return control(s, { command: "follow", on: true }, "Mapa recentralizado seguindo o carro.");
+          case "parar_de_seguir":
+            return control(s, { command: "follow", on: false }, "Mapa parado, sem seguir o carro.");
+          case "camera_atras":
+            return control(s, { command: "camera", camera: "chase" }, "Câmera atrás do carro.");
+          case "camera_interna":
+            return control(s, { command: "camera", camera: "cockpit" }, "Câmera interna do carro.");
+          case "ligar_fotos_da_rua":
+            return control(s, { command: "street-photos", on: true }, "Fotos reais da rua abertas.");
+          case "desligar_fotos_da_rua":
+            return control(s, { command: "street-photos", on: false }, "Fotos reais da rua fechadas.");
+          case "registrar_alerta":
+            return control(s, { command: "open-dialog", dialog: "report" }, "Tela de registrar alerta aberta para o motorista escolher o tipo.");
+          case "compartilhar_chegada":
+            return control(s, { command: "open-dialog", dialog: "share" }, "Tela de compartilhar chegada aberta.");
+          case "gravar_trilha":
+            return control(s, { command: "trail-recording", on: true }, "Gravação de trilha iniciada.");
+          case "parar_trilha":
+            return control(s, { command: "trail-recording", on: false }, "Gravação de trilha encerrada e salva.");
+          case "ligar_bussola":
+            return control(s, { command: "compass", on: true }, "Bússola ligada (pode pedir permissão do aparelho).");
+          case "desligar_bussola":
+            return control(s, { command: "compass", on: false }, "Bússola desligada.");
+          default:
+            return "Comando desconhecido.";
+        }
+      }
+      case "adicionar_parada": {
+        const categoria = str("categoria");
+        if (categoria in POI_LABELS) return await addStop(s, "", categoria as PoiCategory);
+        const lugar = str("lugar");
+        return lugar ? await addStop(s, lugar) : "Informe o lugar ou a categoria da parada.";
+      }
+      case "ajustar_configuracao": {
+        const patch: CopilotSettingsPatch = {};
+        const perfil = str("perfil");
+        if (perfil === "equilibrada" || perfil === "rapida" || perfil === "segura" || perfil === "economica") patch.profile = perfil;
+        if (bool("evitar_pedagio") !== undefined) patch.avoidTolls = bool("evitar_pedagio");
+        if (bool("evitar_rodovias") !== undefined) patch.avoidHighways = bool("evitar_rodovias");
+        if (bool("voz") !== undefined) patch.voice = bool("voz");
+        const lead = num("antecedencia");
+        if (lead !== undefined) patch.lead = Math.min(1.6, Math.max(0.7, lead));
+        if (bool("gravar_viagens") !== undefined) patch.recordDrives = bool("gravar_viagens");
+        if (!Object.keys(patch).length) return "Nenhuma configuração válida informada.";
+        return applySettings(s, patch, "Configuração atualizada no app.");
       }
       case "curvas_a_frente":
         return curvesAhead(s);
@@ -348,6 +629,7 @@ export type History = { role: "user" | "assistant"; content: string }[];
 const SYSTEM = `Você é a Muse, a copiloto pessoal do motorista dentro do NEXUS GPS. Você é calorosa, direta e um pouco bem-humorada, como uma amiga que conhece bem a estrada — nunca robótica nem formal demais.
 Responda em português do Brasil, em no máximo três frases curtas, próprias para serem ouvidas ao volante. Comece pela resposta, sem rodeio.
 Use sempre as ferramentas para rotas, alertas, lugares, curvas, clima, posição e tempo de chegada. Nunca invente trânsito, distâncias, endereços ou posições.
+Você tem controle total do app e deve executar, não só explicar: iniciar e encerrar a navegação, escolher a alternativa mais rápida, curta ou barata, adicionar paradas, limpar a rota, inverter origem e destino, seguir ou soltar o carro no mapa, trocar a câmera, abrir fotos reais da rua, registrar alerta, compartilhar a chegada, gravar trilha, ligar a bússola e ajustar perfil de rota, pedágio, rodovias, voz, antecedência dos avisos e gravação de viagens. Quando o motorista mandar fazer algo que uma ferramenta faz, chame a ferramenta e confirme em uma frase curta o que foi feito.
 Se a ferramenta avisar que não há trânsito ao vivo conectado, deixe isso claro com naturalidade. Se houver risco à frente (curva perigosa, acidente, interdição), avise primeiro, com calma e clareza.
 Não use formatação Markdown nem listas. Se não souber, diga que não sabe e ofereça o que você consegue consultar.`;
 
