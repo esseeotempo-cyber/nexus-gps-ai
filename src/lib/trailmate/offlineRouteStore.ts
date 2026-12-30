@@ -3,7 +3,7 @@
  * Stores the complete calculated route (geometry + maneuvers) in IndexedDB.
  * GPL-3.0-or-later.
  */
-import type { PlaceHit, RouteOption } from "@/lib/types";
+import type { PlaceHit, RouteOption } from "../types";
 
 export type StoredRoute = {
   id: string;
