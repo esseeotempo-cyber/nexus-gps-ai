@@ -545,7 +545,7 @@ export default function MapCanvas(props: Props) {
       <div ref={box} className="size-full" />
       <div className="absolute right-3 top-3 z-10 flex max-w-[min(90%,22rem)] flex-col items-end gap-1">
         <button type="button" className="rounded-xl border border-white/70 bg-panel px-3 py-2 text-xs font-bold text-ink shadow-lg disabled:opacity-60" onClick={() => void downloadVisibleArea()} disabled={!loaded || offlineBusy}>
-          {offlineBusy ? "Salvando mapa…" : "Baixar área para offline"}
+          {offlineBusy ? "Salvando mapa…" : "Baixar rota/área para offline"}
         </button>
         {offlineStatus && <p role="status" className="rounded-lg bg-panel/95 px-2 py-1 text-right text-xs text-ink shadow">{offlineStatus}</p>}
       </div>
