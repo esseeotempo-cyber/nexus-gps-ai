@@ -229,6 +229,7 @@ async function poisNear(p: LngLat, category: PoiCategory, radiusKm: number, limi
       const hit = toHit(f);
       // Banheiros e bases de ajuda muitas vezes não têm nome no OSM.
       if (!f.properties.name && POI_FALLBACK_NAME[category]) hit.name = POI_FALLBACK_NAME[category]!;
+      if (category === "help" && !hit.detail) hit.detail = "Base da concessionária — café, banheiro e internet";
       return { ...hit, category, distance: distance(p, f.geometry.coordinates) };
     }).filter((poi) => poi.name && poi.name !== "Ponto no mapa");
   }));

@@ -136,7 +136,8 @@ async function searchPois(s: Session, category: PoiCategory): Promise<string> {
   s.actions.push({ type: "pois", items });
   const [first, second] = items;
   const rel = ahead ? "à frente na rota" : "daqui, em linha reta";
-  return `Encontrei ${items.length} ${label}. O mais próximo é ${first.name}, a ${fmtDistance(first.distance)} ${rel}${second ? `; depois, ${second.name}, a ${fmtDistance(second.distance)}` : ""}. Toque no mapa para ver ou adicionar como parada.`;
+  const extra = category === "help" ? " As bases da concessionária costumam ter café, banheiro e internet." : "";
+  return `Encontrei ${items.length} ${label}. O mais próximo é ${first.name}, a ${fmtDistance(first.distance)} ${rel}${second ? `; depois, ${second.name}, a ${fmtDistance(second.distance)}` : ""}.${extra} Toque no mapa para ver ou adicionar como parada.`;
 }
 
 function curvesAhead(s: Session): string {
