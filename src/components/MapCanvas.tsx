@@ -449,9 +449,9 @@ export default function MapCanvas(props: Props) {
   const downloadVisibleArea = async () => {
     const m = map.current;
     if (!m || offlineBusy) return;
-    if (!navigator.onLine) { setOfflineStatus("Conecte-se à internet para baixar esta área."); return; }
+    if (!navigator.onLine) { setOfflineStatus("Conecte-se à internet para baixar os mapas."); return; }
     setOfflineBusy(true);
-    setOfflineStatus("Preparando os mapas da área visível…");
+    setOfflineStatus("Preparando os mapas do trajeto…");
     try {
       const metadataUrl = "https://tiles.openfreemap.org/backup_planet/latest";
       const metadataResponse = await fetch(metadataUrl);
@@ -460,17 +460,52 @@ export default function MapCanvas(props: Props) {
       const metadata = await metadataResponse.json() as { tiles?: string[] };
       const template = metadata.tiles?.[0];
       if (!template) throw new Error("O provedor não informou os endereços dos mapas.");
-      const bounds = m.getBounds();
+
+      const selectedRoute = latest.current.routes.find((item) => item.id === latest.current.activeId);
+      const routeCoords = selectedRoute?.coords ?? [];
       const tiles = new Set<string>();
-      for (let z = 10; z <= 16; z++) {
-        const minX = tileX(bounds.getWest(), z);
-        const maxX = tileX(bounds.getEast(), z);
-        const minY = tileY(bounds.getNorth(), z);
-        const maxY = tileY(bounds.getSouth(), z);
-        for (let x = minX; x <= maxX; x++) for (let y = minY; y <= maxY; y++) {
-          tiles.add(template.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y)));
+      const addTile = (x: number, y: number, z: number, padding: number) => {
+        const world = 2 ** z;
+        for (let dx = -padding; dx <= padding; dx++) {
+          for (let dy = -padding; dy <= padding; dy++) {
+            const tileXWrapped = ((x + dx) % world + world) % world;
+            const tileYClamped = Math.max(0, Math.min(world - 1, y + dy));
+            tiles.add(template.replace("{z}", String(z)).replace("{x}", String(tileXWrapped)).replace("{y}", String(tileYClamped)));
+          }
+        }
+      };
+
+      if (routeCoords.length >= 2) {
+        // Baixa um corredor contínuo ao longo de toda a geometria da rota,
+        // e não apenas o retângulo que está visível na tela.
+        for (let z = 10; z <= 15; z++) {
+          for (let i = 1; i < routeCoords.length; i++) {
+            const a = routeCoords[i - 1];
+            const b = routeCoords[i];
+            const ax = tileX(a[0], z), ay = tileY(a[1], z);
+            const bx = tileX(b[0], z), by = tileY(b[1], z);
+            const steps = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)) * 2));
+            for (let step = 0; step <= steps; step++) {
+              const ratio = step / steps;
+              addTile(Math.floor(ax + (bx - ax) * ratio), Math.floor(ay + (by - ay) * ratio), z, 1);
+              if (tiles.size > 3000) throw new Error("Este trajeto excede o limite de 3.000 blocos de mapa. Salve e baixe o percurso em trechos menores.");
+            }
+          }
+        }
+      } else {
+        // Sem rota calculada, mantém a opção de baixar a área atualmente visível.
+        const bounds = m.getBounds();
+        for (let z = 10; z <= 16; z++) {
+          const minX = tileX(bounds.getWest(), z);
+          const maxX = tileX(bounds.getEast(), z);
+          const minY = tileY(bounds.getNorth(), z);
+          const maxY = tileY(bounds.getSouth(), z);
+          for (let x = minX; x <= maxX; x++) for (let y = minY; y <= maxY; y++) {
+            tiles.add(template.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y)));
+          }
         }
       }
+
       if (tiles.size > 3000) throw new Error("A área é grande demais. Aproxime o zoom e tente novamente (limite de 3.000 blocos).");
       const cache = await caches.open("nexus-map-tiles-v1");
       const queue = [...tiles];
@@ -486,7 +521,7 @@ export default function MapCanvas(props: Props) {
           const copy = response.clone();
           const size = (await response.clone().arrayBuffer()).byteLength;
           bytes += size;
-          if (bytes > 50 * 1024 * 1024) throw new Error("O limite de 50 MB por download foi atingido. Aproxime o zoom e tente novamente.");
+          if (bytes > 50 * 1024 * 1024) throw new Error("O limite de 50 MB por download foi atingido. Baixe o trajeto em trechos menores.");
           await cache.put(url, copy);
           completed++;
           setOfflineStatus(`Salvando mapas: ${completed}/${tiles.size} blocos`);
@@ -494,7 +529,9 @@ export default function MapCanvas(props: Props) {
       });
       await Promise.all(workers);
       await cache.put(metadataUrl, metadataCacheResponse);
-      setOfflineStatus(`Área salva para uso offline: ${completed} blocos de mapa.`);
+      setOfflineStatus(routeCoords.length >= 2
+        ? `Trajeto salvo para uso offline: ${completed} blocos de mapa.`
+        : `Área salva para uso offline: ${completed} blocos de mapa.`);
     } catch (error) {
       setOfflineStatus(error instanceof Error ? error.message : "Não foi possível salvar os mapas.");
     } finally {
