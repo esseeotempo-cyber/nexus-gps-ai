@@ -35,7 +35,7 @@ async function run() {
   execFileSync(process.execPath, [
     "node_modules/typescript/bin/tsc", "--target", "ES2022", "--module", "ES2022",
     "--moduleResolution", "bundler", "--lib", "ES2022,DOM", "--strict", "--skipLibCheck",
-    "--outDir", output, "src/lib/trailmate/index.ts"
+    "--rootDir", "src/lib", "--outDir", output, "src/lib/trailmate/index.ts"
   ], { cwd: root, stdio: "inherit" });
   execFileSync(process.execPath, [
     "node_modules/typescript/bin/tsc", "--target", "ES2022", "--module", "ES2022",
