@@ -8,12 +8,12 @@ const HEADERS_TIMEOUT_MS = 15_000;
 type Context = { params: Promise<{ file: string }> };
 
 /** Repassa em streaming um PMTiles da release, com Range para retomar downloads. */
-async function forward(method: "GET" | "HEAD", request: Request, { params }: Context) {
+export async function GET(request: Request, { params }: Context) {
   const { file } = await params;
   if (!RELEASE_ASSET.test(file)) return Response.json({ error: "Mapa desconhecido." }, { status: 404 });
 
   const headers = new Headers({ "Accept-Encoding": "identity" });
-  const range = method === "GET" ? request.headers.get("Range") : null;
+  const range = request.headers.get("Range");
   // Unidades desconhecidas são ignoradas (RFC 9110). Em "bytes" só passa um intervalo
   // com início: o armazenamento da release não atende sufixos nem múltiplos, e ignorá-los
   // mandaria o arquivo inteiro.
@@ -31,7 +31,7 @@ async function forward(method: "GET" | "HEAD", request: Request, { params }: Con
   try {
     // A variável existe para os testes apontarem a um servidor local.
     upstream = await fetch(`${process.env.OFFLINE_MAPS_RELEASE_BASE || RELEASE_BASE}${file}`, {
-      method, headers, cache: "no-store", signal: AbortSignal.any([request.signal, timeout.signal]),
+      headers, cache: "no-store", signal: AbortSignal.any([request.signal, timeout.signal]),
     });
   } catch {
     return Response.json({ error: "Não foi possível acessar o arquivo do mapa." }, { status: timeout.signal.aborted ? 504 : 502 });
@@ -54,6 +54,4 @@ async function forward(method: "GET" | "HEAD", request: Request, { params }: Con
   return new Response(unsatisfiable ? null : upstream.body, { status: upstream.status, headers: reply });
 }
 
-export const GET = (request: Request, context: Context) => forward("GET", request, context);
-// Sem um HEAD próprio o Next.js executaria o GET e abriria o download na release.
-export const HEAD = (request: Request, context: Context) => forward("HEAD", request, context);
+// O HEAD é atendido por src/pages/api/offline-maps-head (ver src/proxy.ts).
