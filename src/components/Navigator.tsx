@@ -8,13 +8,13 @@ import { api, errorText } from "@/lib/client/api";
 import { NavEngine, Voice, type Mode, type NavState } from "@/lib/client/engine";
 import type { Camera as CameraMode } from "@/lib/client/world";
 import { encodePolyline, Path } from "@/lib/geo";
-import { fmtDistance, fmtTime, INCIDENT_LABELS } from "@/lib/format";
+import { fmtDistance, fmtDuration, fmtTime, INCIDENT_LABELS } from "@/lib/format";
 import { buildFusionSources } from "./FusionBadge";
 import { collectRadarAlertEvents } from "@/lib/client/radarAlerts";
 import GpsStatus from "./GpsStatus";
 import { roadName } from "@/lib/guidance";
-import { DEFAULT_SETTINGS, normalizeSettings, VIEW_MODES, type Settings, type ViewMode } from "@/lib/settings";
-import type { CopilotAction, Incident, IncidentType, LngLat, PlaceHit, Poi, PoiCategory, RouteOption, RoutesResponse, SpeedCamera, TrafficStatus } from "@/lib/types";
+import { DEFAULT_SETTINGS, normalizeSettings, PROFILES, VIEW_MODES, type Settings, type ViewMode } from "@/lib/settings";
+import type { CopilotAction, CopilotControl, Incident, IncidentType, LngLat, PlaceHit, Poi, PoiCategory, RouteOption, RoutesResponse, SpeedCamera, TrafficStatus } from "@/lib/types";
 import { TrailRecorder, calculateTrailStats, createGpx, parseGpx, readWaypoints, saveWaypoint, deleteWaypoint, requestCompassPermission, compassReading, saveTrack, listTracks, getTrack, type TrailStats, type TrailWaypoint, type TrackSummary, type LoggerProfileName } from "@/lib/trailmate";
 import AppNav from "./AppNav";
 import CopilotPanel, { type Message } from "./CopilotPanel";
@@ -672,48 +672,15 @@ export default function Navigator({
     };
   }, [active, origin, destination, settings.avoidTolls, settings.avoidHighways, settings.profile]);
 
-  const onAction = useCallback(
-    (a: CopilotAction) => {
-      if (a.type === "routes") {
-        // A rota já veio calculada: evita buscar de novo.
-        skipFetch.current = true;
-        request.current++;
-        setLoading(false);
-        setError("");
-        setStops([]);
-        setDestination({ ...a.destination });
-        setSettings((s) => ({ ...s, avoidTolls: a.avoidTolls, avoidHighways: a.avoidHighways }));
-        applyResult(a.result);
-      } else if (a.type === "pois") setPois(a.items);
-      else if (a.type === "view") update({ view: a.view });
-      else if (a.type === "voice") update({ voice: a.on });
-      else end();
-    },
-    [applyResult, update, end],
-  );
-
-  const useRoute = useCallback(
-    (a: Extract<CopilotAction, { type: "routes" }>) => {
-      const e = engine.current;
-      if (!e) return onAction(a);
-      setDestination(a.destination);
-      setStops([]);
-      setResult(a.result);
-      setActiveId(a.result.routes[0].id);
-      setCopilot(false);
-      launch(a.result.routes[0], e.mode, e);
-    },
-    [launch, onAction],
-  );
-
   const addStop = useCallback(
-    async (p: Poi) => {
+    async (p: PlaceHit) => {
       if (stops.length >= 6) return notify("Use no máximo 6 paradas.");
       const e = engine.current;
       if (!e) {
         setPois([]);
         setPoiCategory(null);
         setStops((s) => [...s.filter((x) => x.id !== p.id), p]);
+        notify(`Parada adicionada: ${p.name}`);
         return;
       }
       setPois([]);
@@ -734,6 +701,175 @@ export default function Navigator({
   }, []);
 
   const pickPoi = useCallback((p: Poi) => (destination ? void addStop(p) : goTo(p)), [destination, addStop, goTo]);
+
+  /** Controle total: a Muse executa as funções reais do app. */
+  const applyControl = useCallback(
+    (c: CopilotControl) => {
+      const criterionLabel = { fastest: "mais rápida", shortest: "mais curta", cheapest: "mais barata", first: "recomendada" } as const;
+      const pickRoute = (routes: RouteOption[], criterion: keyof typeof criterionLabel) => {
+        if (criterion === "first") return routes[0];
+        const sorted = [...routes].sort((a, b) =>
+          criterion === "fastest"
+            ? a.duration + a.delay - (b.duration + b.delay)
+            : criterion === "shortest"
+              ? a.distance - b.distance
+              : (a.tollKm ?? Number.POSITIVE_INFINITY) - (b.tollKm ?? Number.POSITIVE_INFINITY) ||
+                a.duration + a.delay - (b.duration + b.delay),
+        );
+        return sorted[0];
+      };
+      switch (c.command) {
+        case "start-navigation":
+          if (engine.current) notify("A navegação já está em andamento.");
+          else if (!active) notify("Trace uma rota primeiro e eu começo na hora.");
+          else start(c.mode ?? "gps");
+          break;
+        case "select-route": {
+          const e = engine.current;
+          if (e) {
+            // Navegando, as alternativas antigas saíram da origem: recalcula
+            // da posição atual e troca para a escolhida pelo critério.
+            void api<RoutesResponse>("/api/routes", {
+              body: {
+                points: [[e.pose.lng, e.pose.lat], ...remainingPoints()],
+                avoidTolls: settings.avoidTolls,
+                avoidHighways: settings.avoidHighways,
+                profile: settings.profile,
+              },
+            })
+              .then((r) => {
+                if (engine.current !== e) return;
+                const chosen = pickRoute(r.routes, c.criterion);
+                setResult(r);
+                setActiveId(chosen.id);
+                setCopilot(false);
+                launch(chosen, e.mode, e);
+                notify(`Rota ${criterionLabel[c.criterion]}: ${fmtDistance(chosen.distance)} em ${fmtDuration(chosen.duration + chosen.delay)}.`);
+                voice.current?.say(`Rota ${criterionLabel[c.criterion]} ativada.`);
+              })
+              .catch((err) => notify(errorText(err)));
+          } else if (result?.routes.length) {
+            const chosen = pickRoute(result.routes, c.criterion);
+            setActiveId(chosen.id);
+            notify(
+              `Rota ${criterionLabel[c.criterion]}${chosen.via ? ` por ${chosen.via}` : ""}: ${fmtDistance(chosen.distance)} em ${fmtDuration(chosen.duration + chosen.delay)}${c.criterion === "cheapest" && chosen.tollKm === null ? " (pedágios não confirmados)" : ""}.`,
+            );
+          } else notify("Trace uma rota primeiro para eu comparar as alternativas.");
+          break;
+        }
+        case "add-stop":
+          void addStop(c.place);
+          break;
+        case "clear-route":
+          if (engine.current) end();
+          clear();
+          notify("Rota limpa.");
+          break;
+        case "swap-origin-destination": {
+          if (!destination) {
+            notify("Trace uma rota primeiro para eu inverter origem e destino.");
+            break;
+          }
+          const from = origin;
+          const to = destination;
+          const reversedStops = [...stops].reverse();
+          if (engine.current) end();
+          setOrigin(to);
+          setDestination(from);
+          setStops(reversedStops);
+          setResult(null);
+          setActiveId(null);
+          notify(`Invertido: agora de ${to.name} para ${from.name}.`);
+          break;
+        }
+        case "follow":
+          setFollow(c.on);
+          notify(c.on ? "Seguindo o carro no mapa." : "Mapa livre, sem seguir o carro.");
+          break;
+        case "camera":
+          setCamera(c.camera);
+          if (engine.current && settings.view !== "driver") update({ view: "driver" });
+          notify(c.camera === "cockpit" ? "Câmera interna do carro." : "Câmera atrás do carro.");
+          break;
+        case "street-photos":
+          setStreet(c.on);
+          notify(c.on ? "Fotos reais da rua abertas." : "Fotos reais da rua fechadas.");
+          break;
+        case "open-dialog":
+          if (!engine.current) notify(c.dialog === "report" ? "Inicie a navegação para registrar um alerta daqui." : "Inicie a navegação para compartilhar a chegada.");
+          else {
+            setDialog(c.dialog);
+            setCopilot(false);
+          }
+          break;
+        case "trail-recording":
+          if (c.on === trailRecordingRef.current) notify(c.on ? "A gravação de trilha já está ligada." : "A gravação de trilha já está desligada.");
+          else toggleTrailRecording();
+          break;
+        case "compass":
+          if (c.on) void enableCompass();
+          else {
+            setCompassEnabled(false);
+            setCompassHeading(null);
+            notify("Bússola desligada.");
+          }
+          break;
+        case "settings": {
+          const { leadDelta, lead: leadValue, ...rest } = c.patch;
+          const patch: Partial<Settings> = { ...rest };
+          const clampLead = (v: number) => Math.round(Math.min(1.6, Math.max(0.7, v)) * 100) / 100;
+          if (leadValue !== undefined) patch.lead = clampLead(leadValue);
+          if (leadDelta !== undefined) patch.lead = clampLead(settings.lead + leadDelta);
+          update(patch);
+          const parts: string[] = [];
+          if (patch.profile) parts.push(`perfil ${PROFILES[patch.profile].toLowerCase()}`);
+          if (patch.avoidTolls !== undefined) parts.push(patch.avoidTolls ? "evitar pedágio" : "pedágio liberado");
+          if (patch.avoidHighways !== undefined) parts.push(patch.avoidHighways ? "evitar rodovias" : "rodovias liberadas");
+          if (patch.voice !== undefined) parts.push(patch.voice ? "voz ligada" : "voz desligada");
+          if (patch.lead !== undefined) parts.push(leadDelta !== undefined && leadDelta < 0 ? "avisos mais tarde" : "avisos mais cedo");
+          if (patch.recordDrives !== undefined) parts.push(patch.recordDrives ? "gravar viagens" : "não gravar viagens");
+          notify(parts.length ? `Configurado: ${parts.join(", ")}.` : "Configuração atualizada.");
+          break;
+        }
+      }
+    },
+    [active, start, result, settings, remainingPoints, launch, addStop, end, clear, origin, destination, stops, update, notify, toggleTrailRecording, enableCompass],
+  );
+
+  const onAction = useCallback(
+    (a: CopilotAction) => {
+      if (a.type === "routes") {
+        // A rota já veio calculada: evita buscar de novo.
+        skipFetch.current = true;
+        request.current++;
+        setLoading(false);
+        setError("");
+        setStops([]);
+        setDestination({ ...a.destination });
+        setSettings((s) => ({ ...s, avoidTolls: a.avoidTolls, avoidHighways: a.avoidHighways }));
+        applyResult(a.result);
+      } else if (a.type === "pois") setPois(a.items);
+      else if (a.type === "view") update({ view: a.view });
+      else if (a.type === "voice") update({ voice: a.on });
+      else if (a.type === "control") applyControl(a.control);
+      else end();
+    },
+    [applyResult, update, end, applyControl],
+  );
+
+  const useRoute = useCallback(
+    (a: Extract<CopilotAction, { type: "routes" }>) => {
+      const e = engine.current;
+      if (!e) return onAction(a);
+      setDestination(a.destination);
+      setStops([]);
+      setResult(a.result);
+      setActiveId(a.result.routes[0].id);
+      setCopilot(false);
+      launch(a.result.routes[0], e.mode, e);
+    },
+    [launch, onAction],
+  );
 
   const streetTarget = useCallback((): StreetTarget => {
     const e = engine.current;
