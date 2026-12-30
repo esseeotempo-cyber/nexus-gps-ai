@@ -37,6 +37,8 @@
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "nexus-gps-ai-lote-1",
+    "nexus-gps-ai-lote-2"
   ]
 }

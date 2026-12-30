@@ -144,7 +144,10 @@ export type PoiCategory =
   | "hospital"
   | "parking"
   | "charging"
-  | "repair";
+  | "repair"
+  | "snack"
+  | "help"
+  | "toilets";
 
 export type StreetPhoto = {
   id: string;

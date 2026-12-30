@@ -136,7 +136,8 @@ async function searchPois(s: Session, category: PoiCategory): Promise<string> {
   s.actions.push({ type: "pois", items });
   const [first, second] = items;
   const rel = ahead ? "à frente na rota" : "daqui, em linha reta";
-  return `Encontrei ${items.length} ${label}. O mais próximo é ${first.name}, a ${fmtDistance(first.distance)} ${rel}${second ? `; depois, ${second.name}, a ${fmtDistance(second.distance)}` : ""}. Toque no mapa para ver ou adicionar como parada.`;
+  const extra = category === "help" ? " As bases da concessionária costumam ter café, banheiro e internet." : "";
+  return `Encontrei ${items.length} ${label}. O mais próximo é ${first.name}, a ${fmtDistance(first.distance)} ${rel}${second ? `; depois, ${second.name}, a ${fmtDistance(second.distance)}` : ""}.${extra} Toque no mapa para ver ou adicionar como parada.`;
 }
 
 function curvesAhead(s: Session): string {
@@ -237,9 +238,12 @@ export function plain(text: string): string {
 }
 
 const POI_WORDS: [RegExp, PoiCategory][] = [
+  [/banheiro|sanitario|wc\b/, "toilets"],
+  [/posto de ajuda|ajuda na rodovia|concessionaria|base de atendimento|\bsau\b|area de descanso|parada de descanso/, "help"],
+  [/lanchonete|lanche|fast.?food|hamburguer/, "snack"],
   [/recarga|carregador|eletroposto|carro eletrico/, "charging"],
   [/\bposto(?! de saude)|combustivel|gasolina|etanol|diesel|abastec/, "fuel"],
-  [/restaurante|comer|comida|almoc|jantar|janta|lanche|lanchonete|pizzaria/, "restaurant"],
+  [/restaurante|comer|comida|almoc|jantar|janta|pizzaria/, "restaurant"],
   [/\bcafe\b|cafeteria|padaria/, "cafe"],
   [/hotel|pousada|motel|dormir|hosped/, "hotel"],
   [/farmacia|remedio/, "pharmacy"],
