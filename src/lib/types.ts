@@ -186,6 +186,7 @@ export type CopilotControl =
   | { command: "select-route"; criterion: "fastest" | "shortest" | "cheapest" | "first" }
   | { command: "add-stop"; place: PlaceHit }
   | { command: "save-route" }
+  | { command: "free-drive"; on: boolean }
   | { command: "clear-route" }
   | { command: "swap-origin-destination" }
   | { command: "follow"; on: boolean }

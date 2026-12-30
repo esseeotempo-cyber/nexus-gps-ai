@@ -104,6 +104,11 @@ export default function Navigator({
   const [savedRoute, setSavedRoute] = useState<SavedRoute | null>(null);
   const [resumeDismissed, setResumeDismissed] = useState(false);
   const [savingRoute, setSavingRoute] = useState(false);
+  // Navegação sem rota (modo livre): segue o GPS sem destino.
+  const [freePos, setFreePos] = useState<{ lng: number; lat: number; heading: number; speedKmh: number } | null>(null);
+  const freeWatch = useRef<number | null>(null);
+  const freeCheckAt = useRef(0);
+  const freeRadarSeen = useRef(new Set<string>());
   const [tileProgress, setTileProgress] = useState<{ done: number; total: number } | null>(null);
   const savingRouteRef = useRef(false);
   const offlineRerouteNoticeAt = useRef(0);
@@ -860,6 +865,47 @@ export default function Navigator({
 
   const pickPoi = useCallback((p: Poi) => (destination ? void addStop(p) : goTo(p)), [destination, addStop, goTo]);
 
+  const stopFreeDrive = useCallback(() => {
+    if (freeWatch.current !== null) navigator.geolocation.clearWatch(freeWatch.current);
+    freeWatch.current = null;
+    setFreePos(null);
+    releaseWakeLock();
+  }, [releaseWakeLock]);
+
+  const startFreeDrive = useCallback(() => {
+    if (!("geolocation" in navigator)) { notify("Este aparelho não liberou o GPS."); return; }
+    setCopilot(false);
+    setFollow(true);
+    freeRadarSeen.current.clear();
+    freeCheckAt.current = 0;
+    const onPos = (pos: GeolocationPosition) => {
+      const { longitude: lng, latitude: lat, heading, speed } = pos.coords;
+      setFreePos((prev) => ({ lng, lat, heading: heading ?? prev?.heading ?? 0, speedKmh: Math.max(0, (speed ?? 0) * 3.6) }));
+      setOrigin((o) => ({ ...o, lng, lat }));
+      // Trânsito e radares à frente, de tempos em tempos.
+      if (Date.now() - freeCheckAt.current < 30000 || !navigator.onLine) return;
+      freeCheckAt.current = Date.now();
+      void api<{ items: Incident[] }>(`/api/incidents?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}`)
+        .then((d) => setNearby(d.items ?? [])).catch(() => {});
+      const h = ((heading ?? 0) * Math.PI) / 180;
+      const ahead: LngLat = [lng + (Math.sin(h) * 4000) / (111320 * Math.cos((lat * Math.PI) / 180)), lat + (Math.cos(h) * 4000) / 110540];
+      void api<SpeedCamera[]>("/api/speed-cameras", { body: { coords: [[lng, lat], ahead] } })
+        .then((cams) => {
+          setSpeedCameras(cams);
+          const near = cams.find((c) => c.at > 50 && c.at < 800 && !freeRadarSeen.current.has(c.id));
+          if (near) {
+            freeRadarSeen.current.add(near.id);
+            voice.current?.say(`Radar a ${Math.round(near.at)} metros${near.maxspeed ? `, limite de ${near.maxspeed}` : ""}.`, "info");
+          }
+        }).catch(() => {});
+    };
+    navigator.geolocation.getCurrentPosition(onPos, () => notify("Não consegui pegar sua posição. Libere o GPS e tente de novo."), { enableHighAccuracy: true, timeout: 10000 });
+    freeWatch.current = navigator.geolocation.watchPosition(onPos, () => {}, { enableHighAccuracy: true, maximumAge: 1000 });
+    acquireWakeLock();
+    voice.current?.say("Modo livre. Sem destino, eu sigo você.");
+    notify("Navegação sem rota ligada — mapa, velocidade, radares e trânsito seguindo você.");
+  }, [acquireWakeLock, notify]);
+
   /** Controle total: a Muse executa as funções reais do app. */
   const applyControl = useCallback(
     (c: CopilotControl) => {
@@ -918,6 +964,10 @@ export default function Navigator({
         }
         case "add-stop":
           void addStop(c.place);
+          break;
+        case "free-drive":
+          if (c.on) { if (engine.current) end(); startFreeDrive(); }
+          else stopFreeDrive();
           break;
         case "save-route": {
           const current = engine.current?.route ?? route ?? active;
@@ -1073,6 +1123,7 @@ export default function Navigator({
     return { ...route, incidents: [...merged.values()].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)) };
   }, [route, liveIncidents]);
   const mapIncidents = effectiveRoute ? effectiveRoute.incidents : (active?.incidents ?? (nearby.length ? nearby : NO_INCIDENTS));
+  const free = freePos !== null;
   const driver = navigating && settings.view === "driver";
   const modes = (navigating ? ["2d", "physical", "aerial", "driver"] : ["2d", "physical", "aerial"]) as ViewMode[];
   const shownView: ViewMode = !navigating && settings.view === "driver" ? "aerial" : settings.view;
@@ -1080,15 +1131,15 @@ export default function Navigator({
   return (
     <div className="flex h-dvh flex-col-reverse overflow-hidden wide:flex-row">
       <h1 className="sr-only">NEXUS GPS AI</h1>
-      {!navigating && <AppNav signedIn={Boolean(user)} />}
+      {!navigating && !free && <AppNav signedIn={Boolean(user)} />}
 
-      {!navigating && (
+      {!navigating && !free && (
         <aside aria-label="Planejar rota" className="z-20 flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain touch-pan-y [webkit-overflow-scrolling:touch] bg-panel max-lg:rounded-t-2xl wide:flex-none wide:max-h-none wide:w-96 wide:rounded-none wide:border-r wide:border-edge short:w-80">
           {planner()}
         </aside>
       )}
 
-      <div className={`map-pane relative flex min-h-[55dvh] min-w-0 flex-1 overflow-hidden lg:min-h-screen ${!navigating ? "max-lg:h-[32dvh]" : "max-lg:h-full"} ${street ? "flex-col short:flex-row lg:flex-row" : ""}`}>
+      <div className={`map-pane relative flex min-h-[55dvh] min-w-0 flex-1 overflow-hidden lg:min-h-screen ${!navigating && !free ? "max-lg:h-[32dvh]" : "max-lg:h-full"} ${street ? "flex-col short:flex-row lg:flex-row" : ""}`}>
         {street && (
           <div className="h-[40%] shrink-0 short:h-full short:w-[42%] lg:h-full lg:w-[44%]">
             <StreetPanel getTarget={streetTarget} moving={navigating} onClose={() => setStreet(false)} />
@@ -1099,9 +1150,9 @@ export default function Navigator({
             view={shownView === "2d" || shownView === "physical" ? shownView : "aerial"}
             hidden={driver}
             origin={originPoint}
-            destination={destPoint}
+            destination={free ? null : destPoint}
             stops={stopPoints}
-            routes={mapRoutes}
+            routes={free ? NO_ROUTES : mapRoutes}
             activeId={route?.id ?? activeId}
             incidents={mapIncidents}
             pois={pois}
@@ -1134,6 +1185,28 @@ export default function Navigator({
             </>
           )}
 
+          {!navigating && !free && (
+            <button type="button" onClick={startFreeDrive} className="hud-glass absolute bottom-24 left-3 z-20 rounded-full px-4 py-2.5 text-sm font-extrabold text-white">
+              Dirigir sem rota
+            </button>
+          )}
+          {free && freePos && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-3">
+              <div className="flex items-start justify-between gap-3">
+                <p className="hud-glass pointer-events-auto rounded-full px-4 py-2 text-sm font-extrabold text-white">Modo livre — sem destino</p>
+                <button type="button" onClick={stopFreeDrive} className="pointer-events-auto rounded-full bg-red-500 px-4 py-2 text-sm font-extrabold text-white">Encerrar</button>
+              </div>
+              <div className="flex items-end justify-between gap-3">
+                <div className="hud-glass pointer-events-auto flex size-24 flex-col items-center justify-center rounded-full text-white">
+                  <span className="text-3xl leading-none font-extrabold">{Math.round(freePos.speedKmh)}</span>
+                  <span className="text-[10px] font-bold tracking-wide text-slate-300">km/h</span>
+                </div>
+                <p className="hud-glass pointer-events-auto rounded-full px-3 py-1.5 text-xs font-bold text-slate-200">
+                  {nearby.length ? `${nearby.length} alerta(s) de trânsito por perto` : "Sem alertas por perto"}
+                </p>
+              </div>
+            </div>
+          )}
           {navigating && (
             <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-3 *:pointer-events-none lg:p-4">
               <div className="flex items-start justify-between gap-3">
@@ -1263,7 +1336,7 @@ export default function Navigator({
             </div>
           )}
 
-          {!copilot && navigating && !museBarOpen && (
+          {!copilot && (navigating || free) && !museBarOpen && (
             <button
               type="button"
               aria-label="Abrir campo da Muse"
@@ -1275,7 +1348,7 @@ export default function Navigator({
             </button>
           )}
 
-          {!copilot && (!navigating || museBarOpen) && (
+          {!copilot && ((!navigating && !free) || museBarOpen) && (
             <form
               className="hud-glass absolute top-[4.25rem] left-1/2 z-20 flex w-[min(19rem,calc(100%-5rem))] -translate-x-1/2 items-center gap-1.5 rounded-full py-1 pr-1 pl-3 short:hidden"
               onSubmit={(e) => {

@@ -278,6 +278,8 @@ async function interpret(s: Session, message: string): Promise<string> {
 
   /* Controle total: comandos diretos sobre as funções do app. */
   const off = /\b(desliga|desligar|fecha|fechar|esconde|esconder|tira|tirar|para de|parar de|encerra|encerrar|termina|terminar)\b/.test(t);
+  if (/sem rota|sem destino|modo livre|dirigir livre|so dirigir|navegacao livre/.test(t))
+    return control(s, { command: "free-drive", on: !off }, off ? "Modo livre encerrado." : "Modo livre ligado: sem destino, eu sigo você no mapa com velocidade, radares e trânsito.");
   if (/simul\w+.*(rota|navega|viagem|trajeto)|^(simula|simular)( a rota| a navegacao)?$/.test(t))
     return control(s, { command: "start-navigation", mode: "simulation" }, "Simulação iniciada. É só acompanhar o carro.");
   if (
