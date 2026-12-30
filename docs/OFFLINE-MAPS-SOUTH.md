@@ -9,7 +9,7 @@
 | Calcular rotas sem rede | Não existe: faltam grafo e motor de roteamento locais |
 
 - O PMTiles é gravado direto no OPFS (sem passar inteiro pela memória), com retomada por HTTP Range e SHA-256 conferido no fim. O pacote só é registrado depois da conferência.
-- O mapa local é usado sem rede, e com rede quando o centro está dentro da área do arquivo. Fora dela, com rede, volta o mapa online.
+- O mapa local é usado sem rede, e com rede quando o centro está dentro da área do arquivo e do retângulo da Região Sul (o cabeçalho cobre além dela, sem ruas). Fora disso, com rede, volta o mapa online.
 - No modo local não há relevo nem raster; as fontes vêm de `public/fonts` (faixas latinas).
 - Sem pacote, continuam o mapa online e o botão “Baixar área para offline”.
 
@@ -62,4 +62,4 @@ OPFS é armazenamento persistente por origem e sujeito às políticas de armazen
 
 ## Download pelo navegador
 
-Os assets de release do GitHub não enviam cabeçalhos CORS. Por isso o app baixa o PMTiles pela rota `/api/offline-maps/<pacote>.pmtiles`, que repassa o arquivo em streaming (com `Range`) e aceita apenas os nomes `br-*.pmtiles` da release `offline-south-current`. O tráfego de cada download passa pelo servidor do app.
+Os assets de release do GitHub não enviam cabeçalhos CORS. Por isso o app baixa o PMTiles pela rota `/api/offline-maps/<pacote>.pmtiles`, que repassa o arquivo em streaming (com `Range`) e aceita apenas os nomes `br-*.pmtiles` da release `offline-south-current`. O tráfego de cada download passa pelo servidor do app. Em `bytes=` só é aceito um intervalo com início (`a-` ou `a-b`); sufixos, múltiplos e malformados recebem 416. A release precisa responder os cabeçalhos em até 15 s.
