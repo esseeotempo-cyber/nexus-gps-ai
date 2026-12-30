@@ -106,9 +106,9 @@ export function thresholds(speed: number, lead: number, accuracy: number) {
   // Em baixa precisão, a última instrução sai mais cedo para não chegar tarde.
   const slack = Math.min(40, Math.max(0, accuracy - 15));
   // Adiantado de propósito: preparar, posicionar e executar com folga.
-  const near = Math.max(110, speed * 7 * lead) + slack;
-  const mid = Math.max(320, speed * 16 * lead, near * 2);
-  const far = Math.max(750, speed * 40 * lead, mid * 2);
+  const near = Math.max(140, speed * 8.5 * lead) + slack;
+  const mid = Math.max(420, speed * 20 * lead, near * 2.2);
+  const far = Math.max(950, speed * 48 * lead, mid * 2.2);
   return { near, mid, far };
 }
 
