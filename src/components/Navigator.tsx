@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/lib/client/api";
 import { NavEngine, Voice, type Mode, type NavState } from "@/lib/client/engine";
 import { addDriveMeters } from "@/lib/client/odometer";
+import { calibratedSpeedKmh } from "@/lib/client/speedCalibration";
 import type { Camera as CameraMode } from "@/lib/client/world";
 import { encodePolyline, Path } from "@/lib/geo";
 import { fmtDistance, fmtDuration, fmtTime, INCIDENT_LABELS } from "@/lib/format";
@@ -885,7 +886,7 @@ export default function Navigator({
     freeCheckAt.current = 0;
     const onPos = (pos: GeolocationPosition) => {
       const { longitude: lng, latitude: lat, heading, speed } = pos.coords;
-      setFreePos((prev) => ({ lng, lat, heading: heading ?? prev?.heading ?? 0, speedKmh: Math.max(0, (speed ?? 0) * 3.6) }));
+      setFreePos((prev) => ({ lng, lat, heading: heading ?? prev?.heading ?? 0, speedKmh: calibratedSpeedKmh(Math.max(0, (speed ?? 0) * 3.6)) }));
       setOrigin((o) => ({ ...o, lng, lat }));
       // Trânsito e radares à frente, de tempos em tempos.
       if (Date.now() - freeCheckAt.current < 30000 || !navigator.onLine) return;
