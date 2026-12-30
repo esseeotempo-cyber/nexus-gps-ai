@@ -2,6 +2,7 @@ import { angleDiff, distance, Path, spanAt } from "@/lib/geo";
 import { Guidance, type Prompt, type Stage } from "@/lib/guidance";
 import type { Curve, LngLat, RoadSpan, RouteOption, Step } from "@/lib/types";
 import { GpsFuser, type FusionResult } from "./gpsFusion";
+import { calibratedSpeedKmh } from "./speedCalibration";
 
 export type Mode = "gps" | "simulation";
 
@@ -564,7 +565,8 @@ export class NavEngine {
       paused: this.paused,
       rate: this.rate,
       at: this.at,
-      speedKmh: Math.round(this.speed * 3.6),
+      // GPS real leva a correção de +30 km/h; simulação mostra a velocidade da rota.
+      speedKmh: this.mode === "gps" ? calibratedSpeedKmh(this.speed * 3.6) : Math.round(this.speed * 3.6),
       accuracy: Math.round(this.accuracy),
       weakSignal: this.mode === "gps" && this.status === "active" && (this.gpsQuality === "fraca" || this.gpsQuality === "sem sinal" || this.accuracy > 32),
       offRoute: this.offCount >= 3,
