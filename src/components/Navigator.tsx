@@ -92,6 +92,8 @@ export default function Navigator({
   const [museAssumes, setMuseAssumes] = useState(() => typeof window !== "undefined" && window.localStorage.getItem("nexus-muse-assume") === "1");
   const [museCommand, setMuseCommand] = useState("");
   const [museField, setMuseField] = useState("");
+  // Navegando, a barra da Muse recolhe para um botão redondo e não cobre o mapa.
+  const [museBarOpen, setMuseBarOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [street, setStreet] = useState(false);
   const [dialog, setDialog] = useState<"report" | "share" | null>(null);
@@ -1041,13 +1043,26 @@ export default function Navigator({
             </div>
           )}
 
-          {!copilot && (
+          {!copilot && navigating && !museBarOpen && (
+            <button
+              type="button"
+              aria-label="Abrir campo da Muse"
+              onClick={() => setMuseBarOpen(true)}
+              className="absolute right-3 bottom-32 z-20 flex size-12 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-emerald-400 text-lg font-black text-[#06223d] shadow-[0_6px_20px_rgba(0,0,0,0.45)] ring-2 ring-white/40"
+            >
+              M
+              <span className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-emerald-200 ring-2 ring-[#06223d]/30" aria-hidden />
+            </button>
+          )}
+
+          {!copilot && (!navigating || museBarOpen) && (
             <form
               className="hud-glass absolute top-[4.25rem] left-1/2 z-20 flex w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 items-center gap-2 rounded-full py-1.5 pr-1.5 pl-4 short:hidden"
               onSubmit={(e) => {
                 e.preventDefault();
                 setMuseCommand(museField.trim());
                 setMuseField("");
+                setMuseBarOpen(false);
                 setCopilot(true);
               }}
             >
@@ -1058,11 +1073,22 @@ export default function Navigator({
                 onChange={(e) => setMuseField(e.target.value)}
                 placeholder={museAssumes ? "Muse no comando: para onde vamos?" : "Muse, assume aí: para onde vamos?"}
                 maxLength={500}
+                autoFocus={navigating}
                 className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-white outline-none placeholder:text-slate-300"
               />
               <button type="submit" className="shrink-0 rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 px-3.5 py-1.5 text-sm font-extrabold text-[#06223d]">
                 Assumir
               </button>
+              {navigating && (
+                <button
+                  type="button"
+                  aria-label="Recolher campo da Muse"
+                  onClick={() => setMuseBarOpen(false)}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-base font-black text-white"
+                >
+                  –
+                </button>
+              )}
             </form>
           )}
 
