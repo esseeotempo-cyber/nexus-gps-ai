@@ -450,7 +450,7 @@ export class NavEngine {
           if (!ext.stale) {
             const goal = this.fixAt + ext.speed * Math.min(2.5, (now - this.lastFix) / 1000);
             // Smooth chase, not instant
-            this.at += (goal - this.at) * Math.min(1, dt * 2.2);
+            this.at += (goal - this.at) * Math.min(1, dt * 3.5);
           } else {
             this.at += (this.fixAt - this.at) * Math.min(1, dt * 1.2);
           }
