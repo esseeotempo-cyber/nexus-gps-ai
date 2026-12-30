@@ -237,6 +237,8 @@ async function run() {
   await uiPage.goto(appUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
   const panel = uiPage.locator('section[aria-label="Trail Mate"]');
   await panel.waitFor({ state: "visible", timeout: 30000 });
+  const saveOfflineButton = panel.getByRole("button", { name: "Salvar rota para usar sem Internet" });
+  if (await saveOfflineButton.count() !== 1 || !(await saveOfflineButton.isDisabled())) fail("O controle de salvar rota offline deve aparecer e ficar desabilitado sem uma rota calculada.");
   await panel.locator('select[aria-label="Perfil de gravação da trilha"]').selectOption("bike");
   const profile = await panel.locator('select[aria-label="Perfil de gravação da trilha"]').inputValue();
   if (profile !== "bike") fail("A interface não aplicou o perfil bicicleta.");
