@@ -1194,8 +1194,7 @@ export default function Navigator({
             <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-3">
               <div className="flex items-start justify-between gap-3">
                 <p className="hud-glass pointer-events-auto rounded-full px-4 py-2 text-sm font-extrabold text-white">Modo livre — sem destino</p>
-                <div className="pointer-events-auto flex flex-col items-end gap-2">
-                  <button type="button" onClick={stopFreeDrive} className="rounded-full bg-red-500 px-4 py-2 text-sm font-extrabold text-white">Encerrar</button>
+                <div className="pointer-events-auto">
                   <ViewSwitch modes={modes} value={shownView} onChange={(view) => update({ view })} />
                 </div>
               </div>
@@ -1204,9 +1203,12 @@ export default function Navigator({
                   <span className="text-3xl leading-none font-extrabold">{Math.round(freePos.speedKmh)}</span>
                   <span className="text-[10px] font-bold tracking-wide text-slate-300">km/h</span>
                 </div>
-                <p className="hud-glass pointer-events-auto rounded-full px-3 py-1.5 text-xs font-bold text-slate-200">
-                  {nearby.length ? `${nearby.length} alerta(s) de trânsito por perto` : "Sem alertas por perto"}
-                </p>
+                <div className="pointer-events-auto flex flex-col items-end gap-2">
+                  <p className="hud-glass rounded-full px-3 py-1.5 text-xs font-bold text-slate-200">
+                    {nearby.length ? `${nearby.length} alerta(s) de trânsito por perto` : "Sem alertas por perto"}
+                  </p>
+                  <button type="button" onClick={stopFreeDrive} className="rounded-full bg-red-500/90 px-4 py-2 text-sm font-extrabold text-white">Encerrar</button>
+                </div>
               </div>
             </div>
           )}
