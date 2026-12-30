@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Building2, Camera, CarFront, Crosshair, Eye, Map as MapIcon, MessageCircle, Mic, Mountain, Share2, Volume2, VolumeX } from "lucide-react";
+import { AlertTriangle, Building2, Camera, CarFront, Crosshair, Eye, Map as MapIcon, MessageCircle, Mic, Mountain, Save, Share2, Volume2, VolumeX, WifiOff } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { encodePolyline, Path } from "@/lib/geo";
 import { fmtDistance, fmtDuration, fmtTime, INCIDENT_LABELS } from "@/lib/format";
 import { buildFusionSources } from "./FusionBadge";
 import { collectRadarAlertEvents } from "@/lib/client/radarAlerts";
+import { clearSavedRoute, downloadRouteTiles, loadSavedRoute, saveRouteOffline, type SavedRoute } from "@/lib/client/savedRoute";
 import GpsStatus from "./GpsStatus";
 import { roadName } from "@/lib/guidance";
 import { DEFAULT_SETTINGS, normalizeSettings, PROFILES, VIEW_MODES, type Settings, type ViewMode } from "@/lib/settings";
@@ -99,6 +100,13 @@ export default function Navigator({
   const [dialog, setDialog] = useState<"report" | "share" | null>(null);
   const [toast, setToast] = useState("");
   const [shareToken, setShareToken] = useState<string | null>(null);
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  const [savedRoute, setSavedRoute] = useState<SavedRoute | null>(null);
+  const [resumeDismissed, setResumeDismissed] = useState(false);
+  const [savingRoute, setSavingRoute] = useState(false);
+  const [tileProgress, setTileProgress] = useState<{ done: number; total: number } | null>(null);
+  const savingRouteRef = useRef(false);
+  const offlineRerouteNoticeAt = useRef(0);
 
   const engine = useRef<NavEngine | null>(null);
   const navRef = useRef<NavState | null>(null);
@@ -115,6 +123,32 @@ export default function Navigator({
     const t = setTimeout(() => setToast(""), 5000);
     return () => clearTimeout(t);
   }, [toast]);
+
+  /* --------------------------- Rota salva / offline --------------------------- */
+
+  useEffect(() => {
+    const onOnline = () => {
+      setOnline(true);
+      if (engine.current) notify("Internet de volta — trânsito atualizando de novo.");
+    };
+    const onOffline = () => setOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [notify]);
+
+  useEffect(() => {
+    let alive = true;
+    void loadSavedRoute().then((saved) => {
+      if (alive && saved) setSavedRoute(saved);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   /* ------------------------------- Preferências ------------------------------ */
 
@@ -245,10 +279,12 @@ export default function Navigator({
   useEffect(() => {
     if (navigating) return;
     let alive = true;
-    const load = () =>
+    const load = () => {
+      if (!navigator.onLine) return;
       api<{ items: Incident[]; traffic: TrafficStatus }>(`/api/incidents?lat=${origin.lat}&lng=${origin.lng}`)
         .then((r) => alive && setNearby(r.items))
         .catch(() => {});
+    };
     void load();
     const t = setInterval(load, 60000);
     return () => {
@@ -266,6 +302,7 @@ export default function Navigator({
     let alive = true;
     const path = new Path(route.coords);
     const load = () => {
+      if (!navigator.onLine) return; // sem rede: segue pela rota salva, sem apagar nada
       const pose = engine.current?.pose;
       if (!pose) return;
       api<{ items: Incident[]; traffic: TrafficStatus }>(`/api/incidents?lat=${pose.lat}&lng=${pose.lng}`)
@@ -289,7 +326,7 @@ export default function Navigator({
       clearTimeout(first);
       clearInterval(t);
     };
-  }, [navigating, route]);
+  }, [navigating, route, online]);
 
   const locate = useCallback(() => {
     if (!("geolocation" in navigator)) {
@@ -324,6 +361,81 @@ export default function Navigator({
   }, []);
 
   const active = result?.routes.find((r) => r.id === activeId) ?? null;
+
+  /**
+   * Salva a rota completa no aparelho (IndexedDB) e baixa os tiles do mapa ao
+   * longo dela, para continuar navegando sem internet. Radares vão junto.
+   */
+  const saveCurrentRoute = useCallback(
+    async (
+      r: RouteOption,
+      opts?: { origin?: PlaceHit; destination?: PlaceHit; stops?: PlaceHit[]; cameras?: SpeedCamera[]; quiet?: boolean },
+    ): Promise<boolean> => {
+      const dest = opts?.destination ?? destination;
+      if (!dest) {
+        if (!opts?.quiet) notify("Trace uma rota primeiro para salvar no celular.");
+        return false;
+      }
+      if (savingRouteRef.current) return false;
+      savingRouteRef.current = true;
+      setSavingRoute(true);
+      try {
+        let cameras = opts?.cameras ?? speedCameras ?? [];
+        if (!cameras.length && navigator.onLine) {
+          const coords =
+            r.coords.length > 12000
+              ? r.coords.filter((_, i) => i % Math.ceil(r.coords.length / 12000) === 0)
+              : r.coords;
+          cameras = await api<SpeedCamera[]>("/api/speed-cameras", { body: { coords } }).catch(() => []);
+          if (cameras.length) setSpeedCameras(cameras);
+        }
+        const saved: SavedRoute = {
+          version: 1,
+          savedAt: new Date().toISOString(),
+          origin: opts?.origin ?? origin,
+          destination: dest,
+          stops: opts?.stops ?? stops,
+          route: r,
+          speedCameras: cameras,
+          settings: {
+            avoidTolls: settings.avoidTolls,
+            avoidHighways: settings.avoidHighways,
+            profile: settings.profile,
+            view: settings.view,
+            voice: settings.voice,
+          },
+        };
+        await saveRouteOffline(saved);
+        setSavedRoute(saved);
+        setResumeDismissed(false);
+        if (!opts?.quiet) notify("Rota salva no celular — dá para navegar sem internet.");
+        if (navigator.onLine) {
+          setTileProgress({ done: 0, total: 1 });
+          try {
+            const tiles = await downloadRouteTiles(r.coords, (done, total) => setTileProgress({ done, total }));
+            if (!opts?.quiet)
+              notify(
+                tiles.failed
+                  ? `Rota salva no celular. Mapa da rota baixado em parte (${tiles.downloaded}/${tiles.total} blocos).`
+                  : "Rota salva no celular — mapa da rota baixado para usar sem internet.",
+              );
+          } catch {
+            if (!opts?.quiet) notify("Rota salva no celular, mas o mapa da rota não baixou agora.");
+          } finally {
+            setTileProgress(null);
+          }
+        }
+        return true;
+      } catch {
+        if (!opts?.quiet) notify("Não foi possível salvar a rota neste aparelho.");
+        return false;
+      } finally {
+        savingRouteRef.current = false;
+        setSavingRoute(false);
+      }
+    },
+    [destination, origin, stops, speedCameras, settings, notify],
+  );
 
   const loadPois = useCallback(
     async (category: PoiCategory | null) => {
@@ -421,6 +533,16 @@ export default function Navigator({
     async (from: LngLat, points = remainingPoints()) => {
       const e = engine.current;
       if (!e) return false;
+      if (!navigator.onLine) {
+        // Sem rede não há recálculo: mantém a rota salva e guia de volta a ela.
+        e.rerouteFailed();
+        if (Date.now() - offlineRerouteNoticeAt.current > 60000) {
+          offlineRerouteNoticeAt.current = Date.now();
+          notify("Sem internet — seguindo pela rota salva. Volte para o caminho destacado.");
+          voice.current?.say("Sem internet. Siga de volta para a rota salva.", "guide");
+        }
+        return false;
+      }
       try {
         const r = await api<RoutesResponse>("/api/routes", {
           body: { points: [from, ...points], avoidTolls: settings.avoidTolls, avoidHighways: settings.avoidHighways, profile: settings.profile },
@@ -428,14 +550,15 @@ export default function Navigator({
         if (engine.current !== e) return false;
         launch(r.routes[0], e.mode, e);
         voice.current?.say("Rota recalculada.");
+        void saveCurrentRoute(r.routes[0], { quiet: true });
         return true;
       } catch (err) {
         e.rerouteFailed();
-        notify(errorText(err));
+        notify(navigator.onLine ? errorText(err) : "Sem internet — seguindo pela rota salva. Volte para o caminho destacado.");
         return false;
       }
     },
-    [remainingPoints, settings.avoidTolls, settings.avoidHighways, settings.profile, launch, notify],
+    [remainingPoints, settings.avoidTolls, settings.avoidHighways, settings.profile, launch, notify, saveCurrentRoute],
   );
   useEffect(() => {
     rerouteRef.current = reroute;
@@ -448,12 +571,41 @@ export default function Navigator({
       setPoiCategory(null);
       setCopilot(false);
       launch(active, mode);
+      // Salva no aparelho para continuar mesmo se a internet cair no caminho.
+      void saveCurrentRoute(active);
       const goal = destination?.name ?? "o destino";
       voice.current?.say(`${mode === "simulation" ? "Simulação" : "Navegação"} para ${goal} iniciada.`);
       acquireWakeLock();
     },
-    [active, destination, launch, acquireWakeLock],
+    [active, destination, launch, acquireWakeLock, saveCurrentRoute],
   );
+
+  /** Retoma a rota salva no aparelho, sem nenhuma chamada de rede. */
+  const resumeSavedRoute = useCallback(() => {
+    if (!savedRoute) return;
+    skipFetch.current = true;
+    request.current++;
+    setOrigin(savedRoute.origin);
+    setDestination(savedRoute.destination);
+    setStops(savedRoute.stops);
+    setSettings((s) => ({ ...s, ...savedRoute.settings }));
+    setResult({ routes: [savedRoute.route], traffic: { live: false, sources: [], failed: [] }, warnings: [] });
+    setActiveId(savedRoute.route.id);
+    setSpeedCameras(savedRoute.speedCameras);
+    setPois([]);
+    setPoiCategory(null);
+    setCopilot(false);
+    launch(savedRoute.route, "gps");
+    voice.current?.say(`Continuando a rota salva para ${savedRoute.destination.name}.`);
+    acquireWakeLock();
+    if (!navigator.onLine) notify("Sem internet — navegando pela rota salva no celular.");
+  }, [savedRoute, launch, acquireWakeLock, notify]);
+
+  const deleteSavedRoute = useCallback(async () => {
+    await clearSavedRoute().catch(() => {});
+    setSavedRoute(null);
+    notify("Rota salva apagada do celular.");
+  }, [notify]);
 
 
   const finishTrailRecording = useCallback(async () => {
@@ -606,7 +758,11 @@ export default function Navigator({
     setNav(null);
     setRoute(null);
     setStreet(false);
-    if (arrived) clear();
+    if (arrived) {
+      clear();
+      void clearSavedRoute().catch(() => {});
+      setSavedRoute(null);
+    }
   }, [user, settings.recordDrives, destination, shareToken, stopShare, notify, clear, releaseWakeLock, finishTrailRecording]);
 
   // Reativa o Wake Lock no Android Chrome ao retornar ao app com navegação em andamento.
@@ -746,6 +902,7 @@ export default function Navigator({
                 setActiveId(chosen.id);
                 setCopilot(false);
                 launch(chosen, e.mode, e);
+                void saveCurrentRoute(chosen, { quiet: true });
                 notify(`Rota ${criterionLabel[c.criterion]}: ${fmtDistance(chosen.distance)} em ${fmtDuration(chosen.duration + chosen.delay)}.`);
                 voice.current?.say(`Rota ${criterionLabel[c.criterion]} ativada.`);
               })
@@ -762,6 +919,12 @@ export default function Navigator({
         case "add-stop":
           void addStop(c.place);
           break;
+        case "save-route": {
+          const current = engine.current?.route ?? route ?? active;
+          if (!current) notify("Trace uma rota primeiro e eu salvo no celular.");
+          else void saveCurrentRoute(current);
+          break;
+        }
         case "clear-route":
           if (engine.current) end();
           clear();
@@ -835,7 +998,7 @@ export default function Navigator({
         }
       }
     },
-    [active, start, result, settings, remainingPoints, launch, addStop, end, clear, origin, destination, stops, update, notify, toggleTrailRecording, enableCompass],
+    [active, start, result, settings, remainingPoints, launch, addStop, end, clear, origin, destination, stops, update, notify, toggleTrailRecording, enableCompass, saveCurrentRoute, route],
   );
 
   const onAction = useCallback(
@@ -869,8 +1032,9 @@ export default function Navigator({
       setActiveId(a.result.routes[0].id);
       setCopilot(false);
       launch(a.result.routes[0], e.mode, e);
+      void saveCurrentRoute(a.result.routes[0], { destination: a.destination, stops: [] });
     },
-    [launch, onAction],
+    [launch, onAction, saveCurrentRoute],
   );
 
   const streetTarget = useCallback((): StreetTarget => {
@@ -948,7 +1112,11 @@ export default function Navigator({
             onPickRoute={setActiveId}
             onPickPoi={pickPoi}
             onPickPoint={pickPoint}
-            onSpeedCameras={setSpeedCameras}
+            onSpeedCameras={(items) => {
+              // Sem rede, não apaga os radares salvos com a rota.
+              if (items.length || navigator.onLine || !savedRoute?.speedCameras.length) setSpeedCameras(items);
+            }}
+            savedSpeedCameras={savedRoute?.speedCameras}
           />
           {driver && <DriverView engine={engine} nav={navRef} routeKey={routeKey} camera={camera} />}
 
@@ -1001,6 +1169,15 @@ export default function Navigator({
                     <button type="button" className="hud-dock-btn" aria-label="Compartilhar chegada" onClick={() => setDialog("share")}>
                       <Share2 className="size-5" aria-hidden />
                     </button>
+                    <button
+                      type="button"
+                      className="hud-dock-btn"
+                      aria-label="Salvar rota no celular para navegar sem internet"
+                      disabled={savingRoute}
+                      onClick={() => route && void saveCurrentRoute(route)}
+                    >
+                      <Save className="size-5" aria-hidden />
+                    </button>
                     {driver ? (
                       <button type="button" className="hud-dock-btn" aria-label={camera === "chase" ? "Câmera interna" : "Câmera atrás do carro"} aria-pressed={camera === "cockpit"} onClick={() => setCamera((c) => (c === "chase" ? "cockpit" : "chase"))}>
                         <Eye className="size-5" aria-hidden />
@@ -1039,6 +1216,49 @@ export default function Navigator({
                     Representação 3D, © OpenStreetMap, OpenFreeMap. Árvores, postes e faixas são ilustrativos.
                   </p>
                 )}
+              </div>
+            </div>
+          )}
+
+          {navigating && !online && (
+            <p
+              role="status"
+              className="hud-glass absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-sm font-bold whitespace-nowrap text-amber-200"
+            >
+              <WifiOff className="size-4" aria-hidden /> Sem internet — seguindo pela rota salva
+            </p>
+          )}
+
+          {tileProgress && (
+            <p role="status" className="hud-glass absolute bottom-32 left-3 z-20 rounded-full px-4 py-2 text-sm font-bold text-white">
+              Baixando mapa da rota… {tileProgress.total > 1 ? `${Math.round((tileProgress.done / tileProgress.total) * 100)}%` : ""}
+            </p>
+          )}
+
+          {!navigating && savedRoute && !resumeDismissed && (
+            <div className="hud-glass absolute top-[8.5rem] left-1/2 z-20 w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 rounded-3xl p-4 text-white shadow-[0_12px_36px_rgba(0,0,0,0.45)] short:top-20">
+              <p className="text-base font-extrabold">
+                Rota salva: para {savedRoute.destination.name}
+              </p>
+              <p className="mt-1 text-sm text-slate-300">
+                {fmtDistance(savedRoute.route.distance)} · {fmtDuration(savedRoute.route.duration)} · salva em{" "}
+                {new Date(savedRoute.savedAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                {!online ? " · sem internet, navega pelo aparelho" : ""}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={resumeSavedRoute}
+                  className="rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-2 text-sm font-extrabold text-[#06223d]"
+                >
+                  Continuar navegação
+                </button>
+                <button type="button" onClick={() => void deleteSavedRoute()} className="rounded-full bg-white/10 px-4 py-2 text-sm font-bold text-white">
+                  Apagar
+                </button>
+                <button type="button" onClick={() => setResumeDismissed(true)} className="rounded-full px-3 py-2 text-sm font-semibold text-slate-300">
+                  Agora não
+                </button>
               </div>
             </div>
           )}
@@ -1153,6 +1373,25 @@ export default function Navigator({
     return (
       <>
       <div className="shrink-0"><WeatherAdvice lat={origin.lat} lng={origin.lng} /></div>
+      {active && destination && (
+        <div className="shrink-0 px-4 pt-3">
+          <button
+            type="button"
+            disabled={savingRoute}
+            onClick={() => void saveCurrentRoute(active)}
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-edge bg-raised px-4 py-2.5 text-sm font-extrabold disabled:opacity-60"
+          >
+            <Save className="size-4" aria-hidden />
+            {savingRoute
+              ? tileProgress && tileProgress.total > 1
+                ? `Baixando mapa da rota… ${Math.round((tileProgress.done / tileProgress.total) * 100)}%`
+                : "Salvando rota…"
+              : savedRoute?.route.id === active.id
+                ? "Rota salva no celular ✓ — salvar de novo"
+                : "Salvar rota no celular (navegar sem internet)"}
+          </button>
+        </div>
+      )}
       <RoutePlanner
         origin={origin}
         originIsGps={origin.id === "gps"}
