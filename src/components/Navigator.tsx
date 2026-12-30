@@ -1194,7 +1194,10 @@ export default function Navigator({
             <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-3">
               <div className="flex items-start justify-between gap-3">
                 <p className="hud-glass pointer-events-auto rounded-full px-4 py-2 text-sm font-extrabold text-white">Modo livre — sem destino</p>
-                <button type="button" onClick={stopFreeDrive} className="pointer-events-auto rounded-full bg-red-500 px-4 py-2 text-sm font-extrabold text-white">Encerrar</button>
+                <div className="pointer-events-auto flex flex-col items-end gap-2">
+                  <button type="button" onClick={stopFreeDrive} className="rounded-full bg-red-500 px-4 py-2 text-sm font-extrabold text-white">Encerrar</button>
+                  <ViewSwitch modes={modes} value={shownView} onChange={(view) => update({ view })} />
+                </div>
               </div>
               <div className="flex items-end justify-between gap-3">
                 <div className="hud-glass pointer-events-auto flex size-24 flex-col items-center justify-center rounded-full text-white">
