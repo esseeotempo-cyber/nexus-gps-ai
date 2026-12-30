@@ -296,6 +296,8 @@ async function interpret(s: Session, message: string): Promise<string> {
     return addStop(s, original.replace(/\s+antes$/i, "").trim());
   }
 
+  if (/(salva|salvar|guarda|guardar|baixa|baixar)\w*\s+.*(rota|trajeto|caminho)|rota\s+(para|pra)\s+offline|offline/.test(t) && !/(apaga|remove|exclui|limpa)/.test(t))
+    return control(s, { command: "save-route" }, "Salvando a rota no celular, com o mapa do caminho, para navegar sem internet.");
   if (/(limpa|apaga|remove|tira|exclui)\w*\s+(a\s+|o\s+)?(rota|destino|trajeto)\b/.test(t))
     return control(s, { command: "clear-route" }, "Rota limpa. Para onde vamos agora?");
   if (/(inverte|inverter|troca|trocar)\w*\s+.*(origem|destino|sentido)|inverte a rota|rota de volta|volta pelo mesmo caminho|sentido contrario/.test(t))
@@ -418,7 +420,7 @@ async function interpret(s: Session, message: string): Promise<string> {
   if (/^[\p{L}\d\s,.'-]{3,60}$/u.test(message.trim()) && t.split(/\s+/).length <= 4 && !/^(oi|ola|bom dia|boa tarde|boa noite|obrigad|ajuda|valeu|sim|nao|ok)/.test(t)) {
     return planRoute(s, message.trim());
   }
-  return "Oi, eu sou a Muse, sua copiloto e assumo o app inteiro: traço e troco rotas, adiciono paradas, começo e encerro a navegação, mudo câmera e visão, ligo fotos da rua, bússola e gravação de trilha, ajusto perfil, pedágio, voz e antecedência dos avisos, e ainda verifico alertas, radares, curvas, clima e chegada. Tenta assim: \"me leva para Criciúma sem pedágio\" e depois \"começa\".";
+  return "Oi, eu sou a Muse, sua copiloto e assumo o app inteiro: traço e troco rotas, adiciono paradas, começo e encerro a navegação, mudo câmera e visão, ligo fotos da rua, bússola e gravação de trilha, salvo a rota no celular para navegar sem internet, ajusto perfil, pedágio, voz e antecedência dos avisos, e ainda verifico alertas, radares, curvas, clima e chegada. Tenta assim: \"me leva para Criciúma sem pedágio\" e depois \"começa\".";
 }
 
 /* --------------------------- Modelo de linguagem --------------------------- */
@@ -454,7 +456,7 @@ const TOOLS = [
   ),
   fn(
     "controlar_app",
-    "Executa um comando direto no app: iniciar navegação ou simulação com a rota ativa, escolher alternativa de rota, limpar a rota, inverter origem e destino, seguir ou parar de seguir o carro, trocar a câmera (atrás do carro ou interna), ligar/desligar fotos reais da rua, abrir registrar alerta ou compartilhar chegada, iniciar/parar gravação de trilha e ligar/desligar a bússola. Para escolher_rota, informe o critério.",
+    "Executa um comando direto no app: iniciar navegação ou simulação com a rota ativa, salvar a rota no celular para navegar sem internet, escolher alternativa de rota, limpar a rota, inverter origem e destino, seguir ou parar de seguir o carro, trocar a câmera (atrás do carro ou interna), ligar/desligar fotos reais da rua, abrir registrar alerta ou compartilhar chegada, iniciar/parar gravação de trilha e ligar/desligar a bússola. Para escolher_rota, informe o critério.",
     {
       comando: {
         type: "string",
@@ -462,6 +464,7 @@ const TOOLS = [
           "iniciar_navegacao",
           "iniciar_simulacao",
           "encerrar_navegacao",
+          "salvar_rota",
           "escolher_rota",
           "limpar_rota",
           "inverter_origem_destino",
@@ -548,6 +551,8 @@ async function runTool(s: Session, name: string, raw: string): Promise<string> {
             s.tools.push("controle do app");
             s.actions.push({ type: "stop" });
             return "Navegação encerrada.";
+          case "salvar_rota":
+            return control(s, { command: "save-route" }, "Rota salva no celular, com o mapa do caminho, para navegar sem internet.");
           case "escolher_rota":
             return control(s, { command: "select-route", criterion }, `Rota ${CRITERION_LABELS[criterion]} selecionada.`);
           case "limpar_rota":
@@ -629,7 +634,7 @@ export type History = { role: "user" | "assistant"; content: string }[];
 const SYSTEM = `Você é a Muse, a copiloto pessoal do motorista dentro do NEXUS GPS. Você é calorosa, direta e um pouco bem-humorada, como uma amiga que conhece bem a estrada — nunca robótica nem formal demais.
 Responda em português do Brasil, em no máximo três frases curtas, próprias para serem ouvidas ao volante. Comece pela resposta, sem rodeio.
 Use sempre as ferramentas para rotas, alertas, lugares, curvas, clima, posição e tempo de chegada. Nunca invente trânsito, distâncias, endereços ou posições.
-Você tem controle total do app e deve executar, não só explicar: iniciar e encerrar a navegação, escolher a alternativa mais rápida, curta ou barata, adicionar paradas, limpar a rota, inverter origem e destino, seguir ou soltar o carro no mapa, trocar a câmera, abrir fotos reais da rua, registrar alerta, compartilhar a chegada, gravar trilha, ligar a bússola e ajustar perfil de rota, pedágio, rodovias, voz, antecedência dos avisos e gravação de viagens. Quando o motorista mandar fazer algo que uma ferramenta faz, chame a ferramenta e confirme em uma frase curta o que foi feito.
+Você tem controle total do app e deve executar, não só explicar: iniciar e encerrar a navegação, salvar a rota no celular para navegar sem internet, escolher a alternativa mais rápida, curta ou barata, adicionar paradas, limpar a rota, inverter origem e destino, seguir ou soltar o carro no mapa, trocar a câmera, abrir fotos reais da rua, registrar alerta, compartilhar a chegada, gravar trilha, ligar a bússola e ajustar perfil de rota, pedágio, rodovias, voz, antecedência dos avisos e gravação de viagens. Quando o motorista mandar fazer algo que uma ferramenta faz, chame a ferramenta e confirme em uma frase curta o que foi feito.
 Se a ferramenta avisar que não há trânsito ao vivo conectado, deixe isso claro com naturalidade. Se houver risco à frente (curva perigosa, acidente, interdição), avise primeiro, com calma e clareza.
 Não use formatação Markdown nem listas. Se não souber, diga que não sabe e ofereça o que você consegue consultar.`;
 

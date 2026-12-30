@@ -182,6 +182,7 @@ export type CopilotControl =
   | { command: "start-navigation"; mode?: "gps" | "simulation" }
   | { command: "select-route"; criterion: "fastest" | "shortest" | "cheapest" | "first" }
   | { command: "add-stop"; place: PlaceHit }
+  | { command: "save-route" }
   | { command: "clear-route" }
   | { command: "swap-origin-destination" }
   | { command: "follow"; on: boolean }

@@ -27,6 +27,8 @@ type Props = {
   onPickPoi: (poi: Poi) => void;
   onPickPoint: (p: LngLat) => void;
   onSpeedCameras: (items: SpeedCamera[]) => void;
+  /** Radares da rota salva no aparelho: usados sem internet. */
+  savedSpeedCameras?: SpeedCamera[];
 };
 
 const empty = { type: "FeatureCollection" as const, features: [] };
@@ -195,13 +197,10 @@ export default function MapCanvas(props: Props) {
     });
     map.current = m;
     setCreated(true);
-    // Só recria o estilo quando a fonte cartográfica realmente muda.
-    // Atualizações do OPFS podem ocorrer sem alterar o pacote ativo; forçar
-    // setStyle nesses eventos fazia as ruas piscarem durante a navegação.
-    const applyMapSource = () => {
+    const applyMapSource = (force = false) => {
       const center = m.getCenter();
       const next = chooseLocalMap(local, [center.lng, center.lat]);
-      if (next?.url === active?.url) return;
+      if (!force && next?.url === active?.url) return;
       active = next;
       ready.current = false;
       fallbackRequested.current = false;
@@ -212,7 +211,7 @@ export default function MapCanvas(props: Props) {
       void loadLocalMap().then((next) => {
         if (disposed) return;
         local = next;
-        applyMapSource();
+        applyMapSource(true);
       });
     };
     const reselect = () => applyMapSource();
@@ -285,8 +284,6 @@ export default function MapCanvas(props: Props) {
     let frame = 0;
     let lastTrim = 0;
     let last = performance.now();
-    let lastCameraAt = 0;
-    let lastCamera: { lng: number; lat: number; heading: number } | null = null;
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
       const dt = Math.min(0.5, (now - last) / 1000);
@@ -296,26 +293,17 @@ export default function MapCanvas(props: Props) {
       if (!navigating || !e || hidden || !ready.current) return;
       const { lng, lat, heading, speed, at } = e.pose;
       vehicle.current?.setLngLat([lng, lat]).setRotation(heading);
-      if (follow && now - lastCameraAt >= 80) {
-        const previous = lastCamera;
-        const latMeters = previous ? (lat - previous.lat) * 111320 : Infinity;
-        const lngMeters = previous ? (lng - previous.lng) * 111320 * Math.cos((lat * Math.PI) / 180) : Infinity;
-        const movedMeters = Math.hypot(latMeters, lngMeters);
-        const headingDelta = previous ? Math.abs(((heading - previous.heading + 540) % 360) - 180) : Infinity;
-        // Não reposiciona a câmera por ruído submétrico do GPS ou variações mínimas de rumo.
-        if (!previous || movedMeters >= 0.8 || headingDelta >= 2.5) {
-          const zoom = (view === "aerial" ? 18 : 17.2) - Math.min(1.25, speed / 24);
-          const h = m.getContainer().clientHeight;
-          m.jumpTo({
-            center: [lng, lat],
-            bearing: heading,
-            pitch: view === "aerial" ? 58 : 0,
-            zoom: Math.abs(zoom - m.getZoom()) > 2 ? zoom : m.getZoom() + (zoom - m.getZoom()) * (1 - Math.exp(-Math.max(dt, 0.08) * 2)),
-            padding: { top: h * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
-          });
-          lastCamera = { lng, lat, heading };
-        }
-        lastCameraAt = now;
+      if (follow) {
+        const zoom = (view === "aerial" ? 18 : 17.2) - Math.min(1.25, speed / 24);
+        const h = m.getContainer().clientHeight;
+        m.jumpTo({
+          center: [lng, lat],
+          bearing: heading,
+          pitch: view === "aerial" ? 58 : 0,
+          // Longe do alvo (acabou de iniciar), vai direto; depois ajusta com suavidade.
+          zoom: Math.abs(zoom - m.getZoom()) > 2 ? zoom : m.getZoom() + (zoom - m.getZoom()) * (1 - Math.exp(-dt * 2)),
+          padding: { top: h * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
+        });
       }
       if (now - lastTrim > 700) {
         lastTrim = now;
@@ -338,25 +326,12 @@ export default function MapCanvas(props: Props) {
       setLoaded(false);
     };
     };
-    // A renderização online não pode depender da leitura do OPFS: em alguns WebViews
-    // a enumeração do armazenamento local demora ou fica pendente. Inicia online
-    // imediatamente após um limite curto e aplica o pacote offline quando estiver pronto.
-    let started = false;
-    const boot = (local: LocalMap | null) => {
-      if (disposed || started) return;
-      started = true;
-      clearTimeout(bootTimer);
-      start(local);
-    };
-    const bootTimer = setTimeout(() => boot(null), 1200);
+    // O mapa só é criado depois de saber se há pacote local, para não pedir nada à rede sem precisar.
     void loadLocalMap().then((local) => {
-      if (disposed) return;
-      if (!started) boot(local);
-      else if (local) window.dispatchEvent(new Event(MAP_UPDATED_EVENT));
-    }).catch(() => boot(null));
+      if (!disposed) start(local);
+    });
     return () => {
       disposed = true;
-      clearTimeout(bootTimer);
       dispose();
     };
   }, []);
@@ -436,6 +411,12 @@ export default function MapCanvas(props: Props) {
       latest.current.onSpeedCameras([]);
       return;
     }
+    // Sem internet, os radares salvos com a rota continuam no mapa e alertando.
+    if (!navigator.onLine && latest.current.savedSpeedCameras?.length) {
+      setSpeedCameras(latest.current.savedSpeedCameras);
+      latest.current.onSpeedCameras(latest.current.savedSpeedCameras);
+      return;
+    }
     const controller = new AbortController();
     const coords = active.coords.length > 12000
       ? active.coords.filter((_, index) => index % Math.ceil(active.coords.length / 12000) === 0)
@@ -453,8 +434,9 @@ export default function MapCanvas(props: Props) {
       .then((items) => { setSpeedCameras(items); latest.current.onSpeedCameras(items); })
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === "AbortError") return;
-        setSpeedCameras([]);
-        latest.current.onSpeedCameras([]);
+        const fallback = latest.current.savedSpeedCameras ?? [];
+        setSpeedCameras(fallback);
+        latest.current.onSpeedCameras(fallback);
       });
     return () => controller.abort();
   }, [routes, activeId]);
