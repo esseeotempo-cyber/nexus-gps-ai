@@ -380,6 +380,11 @@ export default function Navigator({
     async (from: LngLat, points = remainingPoints()) => {
       const e = engine.current;
       if (!e) return false;
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        e.rerouteFailed();
+        notify("Você saiu do trajeto salvo. Sem Internet, o NEXUS mantém a rota original, mas o recálculo automático exige o grafo viário offline.");
+        return false;
+      }
       try {
         const r = await api<RoutesResponse>("/api/routes", {
           body: { points: [from, ...points], avoidTolls: settings.avoidTolls, avoidHighways: settings.avoidHighways, profile: settings.profile },
