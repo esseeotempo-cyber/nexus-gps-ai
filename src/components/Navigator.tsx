@@ -15,7 +15,7 @@ import GpsStatus from "./GpsStatus";
 import { roadName } from "@/lib/guidance";
 import { DEFAULT_SETTINGS, normalizeSettings, VIEW_MODES, type Settings, type ViewMode } from "@/lib/settings";
 import type { CopilotAction, Incident, IncidentType, LngLat, PlaceHit, Poi, PoiCategory, RouteOption, RoutesResponse, SpeedCamera, TrafficStatus } from "@/lib/types";
-import { TrailRecorder, calculateTrailStats, createGpx, parseGpx, readWaypoints, saveWaypoint, deleteWaypoint, requestCompassPermission, compassReading, saveTrack, listTracks, getTrack, type TrailStats, type TrailWaypoint, type TrackSummary, type LoggerProfileName } from "@/lib/trailmate";
+import { TrailRecorder, calculateTrailStats, createGpx, parseGpx, readWaypoints, saveWaypoint, deleteWaypoint, requestCompassPermission, compassReading, saveTrack, listTracks, getTrack, saveOfflineRoute, listOfflineRoutes, getOfflineRoute, deleteOfflineRoute, type TrailStats, type TrailWaypoint, type TrackSummary, type LoggerProfileName, type SavedRouteSummary } from "@/lib/trailmate";
 import AppNav from "./AppNav";
 import CopilotPanel, { type Message } from "./CopilotPanel";
 import Dialog from "./Dialog";
@@ -29,6 +29,7 @@ const DriverView = dynamic(() => import("./DriverView"), { ssr: false });
 
 const START: PlaceHit = { id: "default", name: "Centro, Florianópolis", detail: "Ponto de partida padrão", lat: -27.5949, lng: -48.5482 };
 const STORE = "nexus-settings";
+const ACTIVE_OFFLINE_ROUTE = "nexus-active-offline-route";
 const NO_ROUTES: RouteOption[] = [];
 const NO_INCIDENTS: Incident[] = [];
 
@@ -82,6 +83,7 @@ export default function Navigator({
   const [trailStats, setTrailStats] = useState<TrailStats | null>(null);
   const [trailItems, setTrailItems] = useState<TrackSummary[]>([]);
   const [trailWaypoints, setTrailWaypoints] = useState<TrailWaypoint[]>([]);
+  const [offlineRoutes, setOfflineRoutes] = useState<SavedRouteSummary[]>([]);
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
   const [compassEnabled, setCompassEnabled] = useState(false);
   const [follow, setFollow] = useState(true);
@@ -136,6 +138,7 @@ export default function Navigator({
   useEffect(() => {
     let active = true;
     void listTracks().then((items) => { if (active) setTrailItems(items); }).catch(() => {});
+    void listOfflineRoutes().then((items) => { if (active) setOfflineRoutes(items); }).catch(() => {});
     void Promise.resolve().then(() => {
       if (!active) return;
       try { setTrailWaypoints(readWaypoints(window.localStorage)); } catch { /* armazenamento indisponível */ }
@@ -377,6 +380,11 @@ export default function Navigator({
     async (from: LngLat, points = remainingPoints()) => {
       const e = engine.current;
       if (!e) return false;
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        e.rerouteFailed();
+        notify("Você saiu do trajeto salvo. Sem Internet, o NEXUS mantém a rota original, mas o recálculo automático exige o grafo viário offline.");
+        return false;
+      }
       try {
         const r = await api<RoutesResponse>("/api/routes", {
           body: { points: [from, ...points], avoidTolls: settings.avoidTolls, avoidHighways: settings.avoidHighways, profile: settings.profile },
@@ -397,6 +405,22 @@ export default function Navigator({
     rerouteRef.current = reroute;
   }, [reroute]);
 
+  const persistRouteForResume = useCallback(async () => {
+    if (!active || !destination) return;
+    const now = new Date().toISOString();
+    const id = `resume-${active.id}-${Date.now()}`;
+    await saveOfflineRoute({
+      id, name: `${origin.name} → ${destination.name}`, savedAt: now,
+      origin: { id: origin.id, name: origin.name, lat: origin.lat, lng: origin.lng },
+      destination: { id: destination.id, name: destination.name, lat: destination.lat, lng: destination.lng },
+      stops: stops.map(({ id: stopId, name, lat, lng }) => ({ id: stopId, name, lat, lng })),
+      route: active,
+      preferences: { profile: settings.profile, avoidTolls: settings.avoidTolls, avoidHighways: settings.avoidHighways },
+    });
+    window.localStorage.setItem(ACTIVE_OFFLINE_ROUTE, id);
+    setOfflineRoutes(await listOfflineRoutes());
+  }, [active, destination, origin, stops, settings.profile, settings.avoidTolls, settings.avoidHighways]);
+
   const start = useCallback(
     (mode: Mode) => {
       if (!active) return;
@@ -404,11 +428,12 @@ export default function Navigator({
       setPoiCategory(null);
       setCopilot(false);
       launch(active, mode);
+      if (mode === "gps") void persistRouteForResume().catch((error) => notify(error instanceof Error ? `Navegação iniciada, mas não foi possível salvar a retomada: ${error.message}` : "Navegação iniciada, mas não foi possível salvar a retomada."));
       const goal = destination?.name ?? "o destino";
       voice.current?.say(`${mode === "simulation" ? "Simulação" : "Navegação"} para ${goal} iniciada.`);
       acquireWakeLock();
     },
-    [active, destination, launch, acquireWakeLock],
+    [active, destination, launch, acquireWakeLock, persistRouteForResume, notify],
   );
 
 
@@ -434,6 +459,56 @@ export default function Navigator({
       notify(error instanceof Error ? error.message : "Não foi possível salvar a trilha.");
     }
   }, [notify, trailWaypoints]);
+
+  const saveCurrentOfflineRoute = useCallback(async () => {
+    const selected = result?.routes.find((item) => item.id === activeId);
+    if (!destination || !selected) { notify("Calcule e selecione uma rota antes de salvá-la."); return; }
+    const now = new Date().toISOString();
+    const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `route-${Date.now()}`;
+    try {
+      await saveOfflineRoute({
+        id, name: `${origin.name} → ${destination.name}`, savedAt: now,
+        origin: { id: origin.id, name: origin.name, lat: origin.lat, lng: origin.lng },
+        destination: { id: destination.id, name: destination.name, lat: destination.lat, lng: destination.lng },
+        stops: stops.map(({ id: stopId, name, lat, lng }) => ({ id: stopId, name, lat, lng })),
+        route: selected,
+        preferences: { profile: settings.profile, avoidTolls: settings.avoidTolls, avoidHighways: settings.avoidHighways },
+      });
+      setOfflineRoutes(await listOfflineRoutes());
+      notify("Rota salva neste aparelho. Geometria e instruções guardadas localmente.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Não foi possível salvar a rota offline."); }
+  }, [result, activeId, destination, origin, stops, settings.profile, settings.avoidTolls, settings.avoidHighways, notify]);
+
+  const openOfflineRoute = useCallback(async (id: string) => {
+    try {
+      const stored = await getOfflineRoute(id);
+      if (!stored) { notify("A rota salva não foi encontrada."); return; }
+      request.current++;
+      skipFetch.current = true;
+      setOrigin({ id: stored.origin.id, name: stored.origin.name, detail: "Rota salva neste aparelho", lat: stored.origin.lat, lng: stored.origin.lng });
+      setDestination({ id: stored.destination.id, name: stored.destination.name, detail: "Destino da rota salva", lat: stored.destination.lat, lng: stored.destination.lng });
+      setStops(stored.stops.map((stop) => ({ ...stop, detail: "Parada salva" })));
+      setSettings((current) => ({ ...current, profile: stored.preferences.profile as Settings["profile"], avoidTolls: stored.preferences.avoidTolls, avoidHighways: stored.preferences.avoidHighways }));
+      setResult({ routes: [stored.route], traffic: { live: false, sources: [], failed: [] }, warnings: ["Rota carregada do armazenamento local. Trânsito ao vivo indisponível."] });
+      setActiveId(stored.route.id);
+      setError(""); setPois([]); setPoiCategory(null);
+      notify("Rota carregada localmente. Pode iniciar sem Internet.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Não foi possível abrir a rota salva."); }
+  }, [notify]);
+
+  const removeOfflineRoute = useCallback(async (id: string) => {
+    try { await deleteOfflineRoute(id); setOfflineRoutes(await listOfflineRoutes()); notify("Rota removida do aparelho."); }
+    catch (error) { notify(error instanceof Error ? error.message : "Não foi possível excluir a rota."); }
+  }, [notify]);
+
+  useEffect(() => {
+    let id = "";
+    try { id = window.localStorage.getItem(ACTIVE_OFFLINE_ROUTE) ?? ""; } catch { /* armazenamento indisponível */ }
+    const restore = window.setTimeout(() => {
+      if (id) void openOfflineRoute(id);
+    }, 0);
+    return () => window.clearTimeout(restore);
+  }, [openOfflineRoute]);
 
   const toggleTrailRecording = useCallback(() => {
     if (trailRecordingRef.current) {
@@ -557,6 +632,7 @@ export default function Navigator({
       void api(`/api/share/${shareToken}`, { method: "PATCH", body: { lat: e.pose.lat, lng: e.pose.lng, remainingM: 0, remainingS: 0, arrived: true } }).catch(() => {});
     else void stopShare();
     setShareToken(null);
+    try { window.localStorage.removeItem(ACTIVE_OFFLINE_ROUTE); } catch { /* armazenamento indisponível */ }
     engine.current = null;
     navRef.current = null;
     setNav(null);
@@ -952,6 +1028,10 @@ export default function Navigator({
         onTrailProfile={setTrailProfile}
         trailStats={trailStats}
         trailItems={trailItems}
+        offlineRoutes={offlineRoutes}
+        onSaveOfflineRoute={saveCurrentOfflineRoute}
+        onOpenOfflineRoute={openOfflineRoute}
+        onDeleteOfflineRoute={removeOfflineRoute}
         waypoints={trailWaypoints}
         compassHeading={compassHeading}
         onToggleRecording={toggleTrailRecording}

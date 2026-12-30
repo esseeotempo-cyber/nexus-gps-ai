@@ -12,3 +12,4 @@ export * from "./waypoints";
 export * from "./loggerProfiles";
 export * from "./trackStore";
 export * from "./compass";
+export * from "./offlineRouteStore";

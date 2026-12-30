@@ -35,7 +35,7 @@ async function run() {
   execFileSync(process.execPath, [
     "node_modules/typescript/bin/tsc", "--target", "ES2022", "--module", "ES2022",
     "--moduleResolution", "bundler", "--lib", "ES2022,DOM", "--strict", "--skipLibCheck",
-    "--outDir", output, "src/lib/trailmate/index.ts"
+    "--rootDir", "src/lib", "--outDir", output, "src/lib/trailmate/index.ts"
   ], { cwd: root, stdio: "inherit" });
   execFileSync(process.execPath, [
     "node_modules/typescript/bin/tsc", "--target", "ES2022", "--module", "ES2022",
@@ -192,6 +192,30 @@ async function run() {
       await T.deleteTrack(id);
       assert(!(await T.getTrack(id)), "trilha não foi excluída");
     });
+    await check("IndexedDB: salvar, listar, carregar e excluir rota offline", async () => {
+      const id = "offline-route-" + crypto.randomUUID();
+      const now = new Date().toISOString();
+      const route = {
+        id: "route-test", provider: "OSRM", via: "Teste", coords: [[-49.37, -28.68], [-49.36, -28.67]],
+        distance: 1400, duration: 180, delay: 0,
+        steps: [{ kind: "depart", dir: "straight", name: "Rua de teste", ref: "", at: 0 },
+          { kind: "arrive", dir: "straight", name: "Destino", ref: "", at: 1400 }],
+        spans: null, curves: [], incidents: [], tollKm: null, unpavedKm: null, score: 100, factors: [], tags: []
+      };
+      const stored = {
+        id, name: "Origem → Destino", savedAt: now,
+        origin: { id: "o", name: "Origem", lat: -28.68, lng: -49.37 },
+        destination: { id: "d", name: "Destino", lat: -28.67, lng: -49.36 },
+        stops: [], route, preferences: { profile: "balanced", avoidTolls: false, avoidHighways: false }
+      };
+      await T.saveOfflineRoute(stored);
+      const loaded = await T.getOfflineRoute(id);
+      const summaries = await T.listOfflineRoutes();
+      assert(loaded?.route.coords.length === 2 && loaded.destination.name === "Destino", "rota completa não foi persistida");
+      assert(summaries.some((item) => item.id === id && item.pointCount === 2 && item.distanceM === 1400), "resumo da rota não foi listado");
+      await T.deleteOfflineRoute(id);
+      assert(!(await T.getOfflineRoute(id)), "rota não foi excluída");
+    });
     await check("Bússola: orientação e normalização", async () => {
       assert(T.normalizeHeading(-90) === 270, "normalização angular incorreta");
       const reading = T.compassReading({ alpha: 90, beta: 0, gamma: 0 });
@@ -213,6 +237,8 @@ async function run() {
   await uiPage.goto(appUrl + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
   const panel = uiPage.locator('section[aria-label="Trail Mate"]');
   await panel.waitFor({ state: "visible", timeout: 30000 });
+  const saveOfflineButton = panel.getByRole("button", { name: "Salvar rota para usar sem Internet" });
+  if (await saveOfflineButton.count() !== 1 || !(await saveOfflineButton.isDisabled())) fail("O controle de salvar rota offline deve aparecer e ficar desabilitado sem uma rota calculada.");
   await panel.locator('select[aria-label="Perfil de gravação da trilha"]').selectOption("bike");
   const profile = await panel.locator('select[aria-label="Perfil de gravação da trilha"]').inputValue();
   if (profile !== "bike") fail("A interface não aplicou o perfil bicicleta.");

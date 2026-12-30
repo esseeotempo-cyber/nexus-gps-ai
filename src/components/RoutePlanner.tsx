@@ -6,7 +6,7 @@ import { useId, type ReactNode } from "react";
 import { fmtDistance, fmtDuration, PLACE_CATEGORIES, POI_LABELS } from "@/lib/format";
 import { PROFILES, type Profile, type Settings } from "@/lib/settings";
 import type { LngLat, PlaceHit, Poi, PoiCategory, RoutesResponse } from "@/lib/types";
-import type { TrailStats, TrailWaypoint, TrackSummary, LoggerProfileName } from "@/lib/trailmate";
+import type { TrailStats, TrailWaypoint, TrackSummary, LoggerProfileName, SavedRouteSummary } from "@/lib/trailmate";
 import PlaceSearch from "./PlaceSearch";
 
 export type SavedPlace = { id: string; name: string; category: string; address: string; lat: number; lng: number };
@@ -52,6 +52,10 @@ export default function RoutePlanner({
   onTrailProfile,
   trailStats,
   trailItems,
+  offlineRoutes,
+  onSaveOfflineRoute,
+  onOpenOfflineRoute,
+  onDeleteOfflineRoute,
   waypoints,
   compassHeading,
   onToggleRecording,
@@ -96,6 +100,10 @@ export default function RoutePlanner({
   onTrailProfile: (profile: LoggerProfileName) => void;
   trailStats: TrailStats | null;
   trailItems: TrackSummary[];
+  offlineRoutes: SavedRouteSummary[];
+  onSaveOfflineRoute: () => void;
+  onOpenOfflineRoute: (id: string) => void;
+  onDeleteOfflineRoute: (id: string) => void;
   waypoints: TrailWaypoint[];
   compassHeading: number | null;
   onToggleRecording: () => void;
@@ -166,6 +174,28 @@ export default function RoutePlanner({
           <span className={`text-xs font-semibold ${trailRecording ? "text-danger" : "text-muted"}`}>
             {trailRecording ? "Gravando" : navigating ? "Navegação ativa" : "Pronto"}
           </span>
+        </div>
+        <div className="space-y-2">
+          <button type="button" onClick={onSaveOfflineRoute} disabled={!destination || !active} className="btn-primary min-h-10 w-full text-sm disabled:opacity-40">Salvar rota para usar sem Internet</button>
+          <p className="text-xs text-muted">Para ver o mapa sem Internet, baixe também a área do trajeto pelo botão no mapa antes de sair. A rota salva mantém o caminho e as instruções; trânsito ao vivo não fica disponível.</p>
+          {offlineRoutes.length > 0 && (
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold">Rotas salvas neste aparelho ({offlineRoutes.length})</h3>
+              <ul className="space-y-1">
+                {offlineRoutes.map((item) => (
+                  <li key={item.id} className="flex items-center gap-2 rounded-lg bg-panel px-2 py-2 text-sm">
+                    <button type="button" onClick={() => onOpenOfflineRoute(item.id)} className="min-w-0 flex-1 text-left">
+                      <span className="block truncate font-semibold">{item.name}</span>
+                      <span className="block text-xs text-muted">{fmtDistance(item.distanceM)} · {fmtDuration(item.durationS)} · {item.pointCount} pontos</span>
+                    </button>
+                    <button type="button" onClick={() => onDeleteOfflineRoute(item.id)} aria-label={`Excluir rota ${item.name}`} title="Excluir rota" className="grid size-9 shrink-0 place-items-center text-muted hover:text-danger">
+                      <X className="size-4" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
         <label className="flex items-center justify-between gap-3 text-sm">
           <span className="font-semibold">Perfil de gravação</span>
