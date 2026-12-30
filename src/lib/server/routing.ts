@@ -372,12 +372,25 @@ export async function computeRoutes(req: RouteRequest): Promise<RoutesResponse> 
     incidentsIn(unique.flatMap((u) => boxesAlong(u.path))),
   ]);
   const w = WEIGHTS[req.profile];
-  // Tempos só são comparáveis quando saem do mesmo modelo.
-  const comparable = spansList.every(Boolean);
 
   let options = unique.map(({ draft, path }, i): RouteOption => {
     const spans = spansList[i];
-    const duration = comparable && spans ? spans[spans.length - 1].t : draft.duration;
+    // O tempo oficial é o do motor de rotas (OSRM/Valhalla). O elapsed_time do
+    // trace_attributes usa velocidades padrão baixas onde falta maxspeed no OSM
+    // e inflava a viagem (Criciúma→Florianópolis virava 4–6 h em vez de ~3 h).
+    // Os trechos só distribuem esse tempo ao longo do caminho (para o ETA).
+    const duration = draft.duration;
+    if (spans?.length) {
+      const raw = spans[spans.length - 1].t;
+      if (raw > 0) {
+        let prev = 0;
+        for (const span of spans) {
+          span.t = Math.max(prev, Math.round((span.t / raw) * duration));
+          prev = span.t;
+        }
+        spans[spans.length - 1].t = Math.round(duration);
+      }
+    }
     const maneuvers = draft.steps.filter(needsPrompt).map((s) => s.at);
     const curves = detectCurves(path, maneuvers, spans);
     const incidents = onRoute(live.items, path);
