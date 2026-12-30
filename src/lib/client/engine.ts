@@ -548,7 +548,15 @@ export class Voice {
     speechSynthesis.addEventListener?.("voiceschanged", () => this.refresh());
   }
   listVoices() {
-    return this.supported ? speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("pt")) : [];
+    if (!this.supported) return [];
+    // Voz masculina jovem e amigável primeiro (pedido do Felipe).
+    const male = /ricardo|daniel|felipe|thiago|lucas|rafael|bruno|gabriel|pedro|joao|male|homem|masculin/i;
+    const female = /maria|ana|francisca|luciana|fernanda|camila|vitoria|female|mulher|feminin/i;
+    const score = (v: SpeechSynthesisVoice) =>
+      (male.test(v.name) ? 0 : female.test(v.name) ? 2 : 1) + (v.lang.toLowerCase().replace("_", "-") === "pt-br" ? 0 : 0.5);
+    return speechSynthesis.getVoices()
+      .filter((v) => v.lang.toLowerCase().startsWith("pt"))
+      .sort((a, b) => score(a) - score(b));
   }
   select(name: string) {
     this.selectedName = name;
@@ -557,7 +565,6 @@ export class Voice {
   private refresh() {
     const all = this.listVoices();
     this.voice = (this.selectedName ? all.find((v) => v.name === this.selectedName) : null)
-      ?? all.find((v) => v.lang.toLowerCase().replace("_", "-") === "pt-br")
       ?? all[0] ?? null;
   }
   get supported() {
