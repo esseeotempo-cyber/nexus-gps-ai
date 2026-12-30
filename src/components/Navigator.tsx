@@ -116,6 +116,8 @@ export default function Navigator({
   const offlineRerouteNoticeAt = useRef(0);
 
   const engine = useRef<NavEngine | null>(null);
+  const settingsRef = useRef(settings);
+  useEffect(() => { settingsRef.current = settings; }, [settings]);
   const navRef = useRef<NavState | null>(null);
   const voice = useRef<Voice | null>(null);
   const request = useRef(0);
@@ -208,6 +210,7 @@ export default function Navigator({
     }
   }, [navigating, nav, speedCameras]);
   useEffect(() => engine.current?.setLead(lead), [lead, routeKey]);
+  useEffect(() => engine.current?.setSpeedCorrection(settings.speedCorrectionKmh), [settings.speedCorrectionKmh, routeKey]);
 
   const update = useCallback(
     (patch: Partial<Settings>) => {
@@ -515,6 +518,7 @@ export default function Navigator({
         1,
       );
       if (previous) e.inherit(previous);
+      e.setSpeedCorrection(settingsRef.current.speedCorrectionKmh);
       engine.current = e;
       setLiveIncidents(null);
       setLiveTraffic(null);
@@ -886,7 +890,7 @@ export default function Navigator({
     freeCheckAt.current = 0;
     const onPos = (pos: GeolocationPosition) => {
       const { longitude: lng, latitude: lat, heading, speed } = pos.coords;
-      setFreePos((prev) => ({ lng, lat, heading: heading ?? prev?.heading ?? 0, speedKmh: calibratedSpeedKmh(Math.max(0, (speed ?? 0) * 3.6)) }));
+      setFreePos((prev) => ({ lng, lat, heading: heading ?? prev?.heading ?? 0, speedKmh: calibratedSpeedKmh(Math.max(0, (speed ?? 0) * 3.6), settingsRef.current.speedCorrectionKmh) }));
       setOrigin((o) => ({ ...o, lng, lat }));
       // Trânsito e radares à frente, de tempos em tempos.
       if (Date.now() - freeCheckAt.current < 30000 || !navigator.onLine) return;

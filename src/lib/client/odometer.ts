@@ -35,3 +35,13 @@ export function addDriveMeters(meters: number): number {
   } catch {}
   return total;
 }
+
+/** Configuração manual do total (acertar com o hodômetro do carro). */
+export function setOdometerKm(km: number): number {
+  const total = Math.max(0, Number.isFinite(km) ? km : 0);
+  try {
+    localStorage.setItem(TOTAL_KEY, String(total));
+    localStorage.setItem(CORRECTION_KEY, "1");
+  } catch {}
+  return total;
+}

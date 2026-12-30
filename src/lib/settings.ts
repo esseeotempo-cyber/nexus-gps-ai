@@ -25,6 +25,8 @@ export const settingsSchema = z.object({
   adaptive: z.boolean().default(true),
   /** LGPD: gravar o resumo das viagens só com consentimento explícito. */
   recordDrives: z.boolean().default(false),
+  /** Correção do velocímetro em km/h (pedida pelo Felipe: +30). Configurável. */
+  speedCorrectionKmh: z.number().min(-30).max(60).default(30),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const DEFAULT_SETTINGS: Settings = settingsSchema.parse({});
