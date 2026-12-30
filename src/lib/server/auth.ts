@@ -59,25 +59,16 @@ export async function destroySession() {
   jar.set(COOKIE, "", { ...(await cookieOptions()), maxAge: 0 });
 }
 
-const GUEST_EMAIL = "visitante@nexus-gps-ai.local";
-async function guestUser(): Promise<SessionUser> {
-  const select = { id: users.id, name: users.name, email: users.email, settings: users.settings, whatsappPhone: users.whatsappPhone, createdAt: users.createdAt };
-  const [existing] = await db.select(select).from(users).where(eq(users.email, GUEST_EMAIL));
-  if (existing) return { ...existing, settings: normalizeSettings(existing.settings) };
-  const [created] = await db.insert(users).values({ name: "Visitante", email: GUEST_EMAIL, passwordHash: "sem-login", settings: DEFAULT_SETTINGS }).returning(select);
-  return { ...created, settings: normalizeSettings(created.settings) };
-}
-
 function isMissingTable(error: unknown) {
   return typeof error === "object" && error !== null && "code" in error && error.code === "42P01";
 }
 
 export async function getUser(): Promise<SessionUser | null> {
-  // Public route planning works without PostgreSQL; account features do not.
+  // Sem PostgreSQL não há contas. Sem sessão válida, o visitante é anônimo: nunca um usuário compartilhado.
   if (!process.env.DATABASE_URL) return null;
   try {
     const token = (await cookies()).get(COOKIE)?.value;
-    if (!token) return guestUser();
+    if (!token) return null;
     const [row] = await db
       .select({
         id: users.id,
@@ -90,7 +81,7 @@ export async function getUser(): Promise<SessionUser | null> {
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
       .where(and(eq(sessions.tokenHash, sha(token)), gt(sessions.expiresAt, new Date())));
-    return row ? { ...row, settings: normalizeSettings(row.settings) } : guestUser();
+    return row ? { ...row, settings: normalizeSettings(row.settings) } : null;
   } catch (error) {
     if (isMissingTable(error)) return null;
     throw error;
