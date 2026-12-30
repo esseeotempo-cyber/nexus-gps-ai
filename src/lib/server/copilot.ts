@@ -237,9 +237,12 @@ export function plain(text: string): string {
 }
 
 const POI_WORDS: [RegExp, PoiCategory][] = [
+  [/banheiro|sanitario|wc\b/, "toilets"],
+  [/posto de ajuda|ajuda na rodovia|concessionaria|base de atendimento|\bsau\b|area de descanso|parada de descanso/, "help"],
+  [/lanchonete|lanche|fast.?food|hamburguer/, "snack"],
   [/recarga|carregador|eletroposto|carro eletrico/, "charging"],
   [/\bposto(?! de saude)|combustivel|gasolina|etanol|diesel|abastec/, "fuel"],
-  [/restaurante|comer|comida|almoc|jantar|janta|lanche|lanchonete|pizzaria/, "restaurant"],
+  [/restaurante|comer|comida|almoc|jantar|janta|pizzaria/, "restaurant"],
   [/\bcafe\b|cafeteria|padaria/, "cafe"],
   [/hotel|pousada|motel|dormir|hosped/, "hotel"],
   [/farmacia|remedio/, "pharmacy"],

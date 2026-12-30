@@ -193,29 +193,48 @@ export async function reverse(p: LngLat): Promise<PlaceHit | null> {
   return geoapifyReverse(p);
 }
 
-export const POI_TAGS: Record<PoiCategory, string> = {
-  fuel: "amenity:fuel",
-  restaurant: "amenity:restaurant",
-  cafe: "amenity:cafe",
-  hotel: "tourism:hotel",
-  pharmacy: "amenity:pharmacy",
-  hospital: "amenity:hospital",
-  parking: "amenity:parking",
-  charging: "amenity:charging_station",
-  repair: "shop:car_repair",
+export const POI_TAGS: Record<PoiCategory, string[]> = {
+  fuel: ["amenity:fuel"],
+  restaurant: ["amenity:restaurant"],
+  cafe: ["amenity:cafe"],
+  hotel: ["tourism:hotel"],
+  pharmacy: ["amenity:pharmacy"],
+  hospital: ["amenity:hospital"],
+  parking: ["amenity:parking"],
+  charging: ["amenity:charging_station"],
+  repair: ["shop:car_repair", "shop:tyres"],
+  snack: ["amenity:fast_food", "amenity:food_court"],
+  // Bases de atendimento da concessionária e áreas de serviço/descanso da rodovia.
+  help: ["highway:services", "highway:rest_area"],
+  toilets: ["amenity:toilets"],
+};
+
+const POI_FALLBACK_NAME: Partial<Record<PoiCategory, string>> = {
+  help: "Posto de ajuda da rodovia",
+  toilets: "Banheiro",
+  snack: "Lanchonete",
+  fuel: "Posto de combustível",
 };
 
 async function poisNear(p: LngLat, category: PoiCategory, radiusKm: number, limit: number): Promise<Poi[]> {
-  const params = new URLSearchParams({
-    lon: p[0].toFixed(4), lat: p[1].toFixed(4), radius: String(radiusKm), limit: String(limit), osm_tag: POI_TAGS[category],
-  });
-  const data = await fetchJson<{ features: PhotonFeature[] }>(
-    photonUrl("reverse", params),
-    { ttl: 1800, timeout: 8000 },
-  );
-  return data.features
-    .filter((f) => f.properties.name)
-    .map((f) => ({ ...toHit(f), category, distance: distance(p, f.geometry.coordinates) }));
+  const lists = await Promise.all(POI_TAGS[category].map(async (tag) => {
+    const params = new URLSearchParams({
+      lon: p[0].toFixed(4), lat: p[1].toFixed(4), radius: String(radiusKm), limit: String(limit), osm_tag: tag,
+    });
+    const data = await fetchJson<{ features: PhotonFeature[] }>(
+      photonUrl("reverse", params),
+      { ttl: 1800, timeout: 8000 },
+    );
+    return data.features.map((f) => {
+      const hit = toHit(f);
+      // Banheiros e bases de ajuda muitas vezes não têm nome no OSM.
+      if (!f.properties.name && POI_FALLBACK_NAME[category]) hit.name = POI_FALLBACK_NAME[category]!;
+      return { ...hit, category, distance: distance(p, f.geometry.coordinates) };
+    }).filter((poi) => poi.name && poi.name !== "Ponto no mapa");
+  }));
+  const found = new Map<string, Poi>();
+  for (const poi of lists.flat()) if (!found.has(poi.id)) found.set(poi.id, poi);
+  return [...found.values()];
 }
 
 /** Busca perto do ponto atual ou ao longo dos próximos quilômetros da rota. */
