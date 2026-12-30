@@ -195,10 +195,13 @@ export default function MapCanvas(props: Props) {
     });
     map.current = m;
     setCreated(true);
-    const applyMapSource = (force = false) => {
+    // Só recria o estilo quando a fonte cartográfica realmente muda.
+    // Atualizações do OPFS podem ocorrer sem alterar o pacote ativo; forçar
+    // setStyle nesses eventos fazia as ruas piscarem durante a navegação.
+    const applyMapSource = () => {
       const center = m.getCenter();
       const next = chooseLocalMap(local, [center.lng, center.lat]);
-      if (!force && next?.url === active?.url) return;
+      if (next?.url === active?.url) return;
       active = next;
       ready.current = false;
       fallbackRequested.current = false;
@@ -209,7 +212,7 @@ export default function MapCanvas(props: Props) {
       void loadLocalMap().then((next) => {
         if (disposed) return;
         local = next;
-        applyMapSource(true);
+        applyMapSource();
       });
     };
     const reselect = () => applyMapSource();
