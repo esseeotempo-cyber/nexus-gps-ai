@@ -60,7 +60,10 @@ const upstream = createServer((request, response) => {
     response.on("close", closedUpstream);
     return response.writeHead(200).write(archive.subarray(0, 100));
   }
-  if (request.method === "HEAD") return response.writeHead(200, { "Content-Length": archive.length, "Accept-Ranges": "bytes" }).end();
+  if (cdnMode === "hang") return;
+  if (cdnMode === "missing") return response.writeHead(404).end();
+  if (cdnMode === "error") return response.writeHead(500).end();
+  if (cdnMode === "no-total") return response.writeHead(206, { "Content-Range": "bytes 0-0/*" }).end("x");
   if (cdnMode === "ok" && range && Number(range.match(/bytes=(\d+)-/)[1]) >= archive.length) {
     return response.writeHead(416, { "Content-Range": `bytes */${archive.length}` }).end("erro do armazenamento");
   }
@@ -101,9 +104,19 @@ async function run() {
   const head = await fetch(url, { method: "HEAD" });
   assert.equal(head.status, 200);
   assert.equal(head.headers.get("accept-ranges"), "bytes");
+  assert.equal(head.headers.get("content-length"), String(archive.length));
   assert.equal(ranges.length, calls + 2);
-  assert.equal(methods.at(-1), "HEAD", "o HEAD abriu um download na release");
-  pass("intervalos inválidos recebem 416, e HEAD não baixa o arquivo");
+  assert.equal(methods.at(-1), "GET");
+  assert.equal(ranges.at(-1), "bytes=0-0", "o HEAD pediu mais que 1 byte à release");
+  assert.equal((await fetch(`${app}/api/offline-maps/outro.pmtiles`, { method: "HEAD" })).status, 404);
+  assert.equal((await fetch(`${app}/api/offline-maps-head/br-sul.pmtiles`)).status, 405);
+  pass("intervalos inválidos recebem 416, e HEAD informa o tamanho pedindo só 1 byte");
+  // "truncated" responde 200, ignorando o Range; "hang" nunca responde.
+  for (const [mode, status] of [["truncated", 502], ["error", 502], ["no-total", 502], ["missing", 404], ["hang", 504]]) {
+    cdnMode = mode;
+    assert.equal((await fetch(url, { method: "HEAD" })).status, status, `HEAD com release em modo ${mode}`);
+  }
+  pass("HEAD trata status inesperado, Content-Range inválido e timeout da release");
   cdnMode = "slow";
   const abort = new AbortController();
   const slow = await fetch(url, { signal: abort.signal });
@@ -264,5 +277,6 @@ try {
 } finally {
   await browser?.close();
   upstream.close();
+  upstream.closeAllConnections();
   await stopServer();
 }

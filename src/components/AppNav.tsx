@@ -20,7 +20,7 @@ export default function AppNav({ signedIn }: { signedIn: boolean }) {
     <nav aria-label="Principal" className="z-30 shrink-0 border-t border-edge bg-night pb-[env(safe-area-inset-bottom)] wide:w-22 short:overflow-y-auto wide:border-t-0 wide:border-r wide:pt-3">
       <ul className="flex justify-around wide:flex-col wide:gap-1.5 wide:px-2">
         {items.map(({ href, label, Icon }) => {
-          const on = href === "/" ? path === "/" : path.startsWith(href);
+          const on = href === "/" ? path === "/" : !!path?.startsWith(href);
           return (
             <li key={href} className="flex-1">
               <Link
