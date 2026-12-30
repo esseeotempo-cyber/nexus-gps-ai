@@ -25,10 +25,16 @@
 }}
 </script></head><body><main id="test-status">Loading Trail Mate modules…</main>
 <script type="module">
-import * as TrailMate from "/compiled/trailmate/index.js";
-import * as RadarAlerts from "/compiled/radarAlerts.js";
-window.TrailMate = TrailMate;
-window.RadarAlerts = RadarAlerts;
-document.querySelector("#test-status").textContent = "ready";
+Promise.all([
+  import("/compiled/trailmate/index.js"),
+  import("/compiled/radarAlerts.js")
+]).then(([TrailMate, RadarAlerts]) => {
+  window.TrailMate = TrailMate;
+  window.RadarAlerts = RadarAlerts;
+  document.querySelector("#test-status").textContent = "ready";
+}).catch((error) => {
+  window.__moduleError = String(error?.stack || error);
+  document.querySelector("#test-status").textContent = "failed: " + window.__moduleError;
+});
 </script>
 </body></html>
