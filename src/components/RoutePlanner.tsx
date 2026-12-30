@@ -259,6 +259,7 @@ export default function RoutePlanner({
                 </ul>
               </section>
             )}
+            <VoicePicker settings={settings} voiceOptions={voiceOptions} onSettings={onSettings} />
             <section>
               <h2 className="mb-2 text-base font-bold">Experimente uma rota real</h2>
               <ul className="divide-y divide-edge/60">
@@ -311,6 +312,7 @@ export default function RoutePlanner({
                   <option value="">Automática</option>
                   {voiceOptions.map((voice) => <option key={voice.name} value={voice.name}>{voice.name} ({voice.lang})</option>)}
                 </select>
+                <button type="button" onClick={() => previewVoice(settings.voiceName)} className="font-bold text-route">Ouvir</button>
               </label>
             </div>
 
@@ -481,5 +483,42 @@ function PoiChips({ category, loading, onPois }: { category: PoiCategory | null;
         </Toggle>
       ))}
     </div>
+  );
+}
+
+function previewVoice(name: string) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance("Oi, Felipe. Sou a Muse, sua copiloto. Em duzentos metros, vire à direita.");
+  u.lang = "pt-BR";
+  const voice = speechSynthesis.getVoices().find((v) => v.name === name);
+  if (voice) u.voice = voice;
+  u.rate = 1.03;
+  speechSynthesis.speak(u);
+}
+
+function VoicePicker({ settings, voiceOptions, onSettings }: { settings: Settings; voiceOptions: { name: string; lang: string }[]; onSettings: (patch: Partial<Settings>) => void }) {
+  return (
+    <section aria-label="Voz da copiloto">
+      <h2 className="mb-1 text-base font-bold">Voz da Muse</h2>
+      <p className="mb-2 text-sm text-muted">Toque em Ouvir para testar cada voz do celular e escolha a que você gostar.</p>
+      <ul className="space-y-1.5">
+        {[{ name: "", lang: "pt-BR" }, ...voiceOptions].map((voice) => {
+          const on = settings.voiceName === voice.name;
+          return (
+            <li key={voice.name || "auto"} className={`flex items-center gap-2 rounded-2xl border px-3 py-2 ${on ? "border-route bg-raised" : "border-edge"}`}>
+              <button type="button" aria-pressed={on} onClick={() => onSettings({ voiceName: voice.name })} className="min-w-0 flex-1 text-left">
+                <span className="block truncate text-sm font-semibold">{voice.name || "Automática"}</span>
+                <span className="block text-xs text-muted">{on ? "Usando esta voz" : voice.lang}</span>
+              </button>
+              <button type="button" onClick={() => previewVoice(voice.name)} className="btn-quiet min-h-9 shrink-0 px-3 text-sm font-bold">
+                Ouvir
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {!voiceOptions.length && <p className="text-sm text-muted">Nenhuma voz em português encontrada neste aparelho ainda. Abra de novo em instantes.</p>}
+    </section>
   );
 }
