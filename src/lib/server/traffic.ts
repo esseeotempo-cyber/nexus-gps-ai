@@ -78,7 +78,7 @@ async function tomtom(b: BBox, key: string): Promise<Incident[]> {
     "{incidents{geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},from,startTime,delay}}}";
   const url =
     `https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(key)}` +
-    `&bbox=${b.minLng},${b.minLat},${b.maxLng},${b.maxLat}&fields=${encodeURIComponent(fields)}&language=pt-BR&timeValidityFilter=present`;
+    `&bbox=${b.minLng},${b.minLat},${b.maxLng},${b.maxLat}&fields=${encodeURIComponent(fields)}&language=pt-PT&timeValidityFilter=present`;
   const data = await fetchJson<TomTomResponse>(url, { ttl: 90, timeout: 8000 });
   return (data.incidents ?? []).map((i) => {
     const c = i.geometry.type === "Point" ? (i.geometry.coordinates as LngLat) : (i.geometry.coordinates as LngLat[])[0];
