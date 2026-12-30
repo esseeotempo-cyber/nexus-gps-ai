@@ -126,7 +126,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // TileJSON do mapa: rede primeiro, para acompanhar novas versões publicadas.
-  if (url.hostname === "tiles.openfreemap.org" && url.pathname === "/planet") {
+  if (url.hostname === "tiles.openfreemap.org" && /^\/planet(\/latest)?$/.test(url.pathname)) {
     event.respondWith(networkFirst(request, MAP_CACHE));
     return;
   }
