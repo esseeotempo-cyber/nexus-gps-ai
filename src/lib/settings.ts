@@ -26,7 +26,9 @@ export const settingsSchema = z.object({
   /** LGPD: gravar o resumo das viagens só com consentimento explícito. */
   recordDrives: z.boolean().default(false),
   /** Correção do velocímetro em km/h (pedida pelo Felipe: +30). Configurável. */
-  speedCorrectionKmh: z.number().min(-30).max(60).default(30),
+  speedCorrectionKmh: z.number().min(-30).max(60).default(20),
+  /** Marca a calibração já ajustada (+30 -> +20 em 2026-12-30) para não reaplicar. */
+  speedCorrectionVersion: z.number().default(0),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const DEFAULT_SETTINGS: Settings = settingsSchema.parse({});
@@ -34,6 +36,11 @@ export const DEFAULT_SETTINGS: Settings = settingsSchema.parse({});
 /** Aceita dados antigos ou parciais sem quebrar. */
 export function normalizeSettings(value: unknown): Settings {
   const merged = { ...DEFAULT_SETTINGS, ...(value && typeof value === "object" ? value : {}) };
+  // Felipe pediu baixar 10 km/h: quem estava em +30 vai para +20 uma vez.
+  if (!merged.speedCorrectionVersion) {
+    if (merged.speedCorrectionKmh === 30) merged.speedCorrectionKmh = 20;
+    merged.speedCorrectionVersion = 1;
+  }
   const parsed = settingsSchema.safeParse(merged);
   return parsed.success ? parsed.data : DEFAULT_SETTINGS;
 }
