@@ -3,6 +3,7 @@ import { Guidance, type Prompt, type Stage } from "@/lib/guidance";
 import type { Curve, LngLat, RoadSpan, RouteOption, Step } from "@/lib/types";
 import { GpsFuser, type FusionResult } from "./gpsFusion";
 import { calibratedSpeedKmh } from "./speedCalibration";
+import { playUserVoice } from "./userVoice";
 
 export type Mode = "gps" | "simulation";
 
@@ -592,6 +593,7 @@ export class NavEngine {
 /** Fala em português. Uma instrução nova sempre substitui a anterior. */
 export class Voice {
   enabled = true;
+  recordings = new Map<string, string>();
   private voice: SpeechSynthesisVoice | null = null;
   private selectedName = "";
   constructor() {
@@ -623,7 +625,10 @@ export class Voice {
     return typeof window !== "undefined" && "speechSynthesis" in window;
   }
   say(text: string, priority: "guide" | "info" = "guide") {
-    if (!this.enabled || !this.supported) return;
+    if (!this.enabled) return;
+    // Voz do usuário gravada tem preferência nas frases principais.
+    if (this.recordings.size && playUserVoice(text, this.recordings)) return;
+    if (!this.supported) return;
     // info entra na fila depois da fala atual (não é descartado: alerta de radar).
     if (priority === "guide") speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);

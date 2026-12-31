@@ -19,6 +19,7 @@ export const settingsSchema = z.object({
   voice: z.boolean().default(true),
   /** URI da voz TTS escolhida no dispositivo; vazio seleciona automaticamente. */
   voiceName: z.string().max(256).default(""),
+  userVoiceDefault: z.boolean().default(true),
   /** Multiplicador da antecedência das instruções. */
   lead: z.number().min(0.7).max(1.6).default(1.6),
   /** Ajusta a antecedência automaticamente pelas viagens gravadas. */
