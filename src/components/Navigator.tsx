@@ -1174,15 +1174,15 @@ export default function Navigator({
   return (
     <div className="flex h-dvh flex-col-reverse overflow-hidden wide:flex-row">
       <h1 className="sr-only">NEXUS GPS AI</h1>
-      {!navigating && !free && <AppNav signedIn={Boolean(user)} />}
+      {!navigating && !free && !planPoints && <AppNav signedIn={Boolean(user)} />}
 
-      {!navigating && !free && (
+      {!navigating && !free && !planPoints && (
         <aside aria-label="Planejar rota" className="z-20 flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain touch-pan-y [webkit-overflow-scrolling:touch] bg-panel max-lg:rounded-t-2xl wide:flex-none wide:max-h-none wide:w-96 wide:rounded-none wide:border-r wide:border-edge short:w-80">
           {planner()}
         </aside>
       )}
 
-      <div className={`map-pane relative flex min-h-[55dvh] min-w-0 flex-1 overflow-hidden lg:min-h-screen ${!navigating && !free ? "max-lg:h-[32dvh]" : "max-lg:h-full"} ${street ? "flex-col short:flex-row lg:flex-row" : ""}`}>
+      <div className={`map-pane relative flex min-h-[55dvh] min-w-0 flex-1 overflow-hidden lg:min-h-screen ${!navigating && !free && !planPoints ? "max-lg:h-[32dvh]" : "max-lg:h-full"} ${street ? "flex-col short:flex-row lg:flex-row" : ""}`}>
         {street && (
           <div className="h-[40%] shrink-0 short:h-full short:w-[42%] lg:h-full lg:w-[44%]">
             <StreetPanel getTarget={streetTarget} moving={navigating} onClose={() => setStreet(false)} />
@@ -1238,7 +1238,7 @@ export default function Navigator({
             </div>
           )}
           {planPoints && (
-            <div className="hud-glass absolute inset-x-3 bottom-24 z-20 rounded-3xl p-3 text-white">
+            <div className="hud-glass absolute inset-x-3 bottom-6 z-20 rounded-3xl p-3 text-white">
               <p className="mb-2 text-sm font-extrabold">
                 {planPoints.length === 0
                   ? "Toque no mapa no ponto de partida"
