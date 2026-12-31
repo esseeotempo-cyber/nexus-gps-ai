@@ -259,8 +259,8 @@ export default function Navigator({
       : `⚠ Curva perigosa a ${Math.round(dangerCurve!.in)} metros. Reduza para ${dangerCurve!.advisory} por hora.`;
     setRiskAlert(text);
     voice.current?.say(text.replace("⚠ ", ""), "guide");
-    const t = setTimeout(() => setRiskAlert(""), 9000);
-    return () => clearTimeout(t);
+    // Sem cleanup: o efeito roda a cada posição e cancelaria o sumiço.
+    setTimeout(() => setRiskAlert(""), 9000);
   }, [navigating, nav, route, liveIncidents]);
   useEffect(() => engine.current?.setSpeedCorrection(settings.speedCorrectionKmh), [settings.speedCorrectionKmh, routeKey]);
   // Trânsito parado à frente: avisa e oferece desvio curto de retomada.

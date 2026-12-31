@@ -12,9 +12,9 @@ import type { RouteOption } from "@/lib/types";
 export default function CurveHelp({ nav, route }: { nav: NavState; route: RouteOption | null }) {
   const curve = nav.curve;
   const next = nav.next;
-  const showCurve = Boolean(curve && curve.in < 240);
+  const showCurve = Boolean(curve && curve.in < 400);
   const showTurn = Boolean(
-    !showCurve && next && next.distance < 170 && next.step.kind !== "arrive" && next.step.kind !== "depart",
+    !showCurve && next && next.distance < 300 && next.step.kind !== "arrive" && next.step.kind !== "depart",
   );
 
   const drawing = useMemo(() => {
@@ -140,6 +140,28 @@ function CurveMapImage({
         ctx.strokeStyle = color;
         ctx.lineWidth = width;
         ctx.stroke();
+      }
+      // Flechas indicativas ao longo do traçado, apontando o sentido da entrada.
+      const pts = drawing.seg.map((p) => ({ x: px(p.lng) - cx + W / 2, y: py(p.lat) - cy + H / 2 }));
+      for (let i = 2; i < pts.length - 2; i += Math.max(2, Math.floor(pts.length / 5))) {
+        const a = pts[i - 2];
+        const b = pts[i + 2];
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        ctx.save();
+        ctx.translate(pts[i].x, pts[i].y);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(11, 0);
+        ctx.lineTo(-7, -8);
+        ctx.lineTo(-3, 0);
+        ctx.lineTo(-7, 8);
+        ctx.closePath();
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#0b3d91";
+        ctx.lineWidth = 2;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
       const carX = px(drawing.carCoord.lng) - cx + W / 2;
       const carY = py(drawing.carCoord.lat) - cy + H / 2;
