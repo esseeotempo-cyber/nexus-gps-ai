@@ -140,8 +140,8 @@ function addOverlays(m: MapLibre) {
   add("alts-case", "alts", "#ffffff", 10);
   add("alts-line", "alts", "#a78bfa", 4.5);
   add("done-line", "done", "#aab6c0", 6);
-  add("main-case", "main", "#082f49", 13);
-  add("main-line", "main", "#0ea5e9", 7.5);
+  add("main-case", "main", "#0b3d91", 14);
+  add("main-line", "main", "#1d6ff2", 8.5);
   // Camada exclusiva da navegação ativa: não altera a rota de pré-visualização nem o mapa-base.
   m.addLayer({
     id: "plan-points-line",
@@ -150,8 +150,8 @@ function addOverlays(m: MapLibre) {
     layout: { "line-cap": "round", "line-join": "round" },
     paint: { "line-color": "#f59e0b", "line-width": 4, "line-dasharray": [1.6, 1.2], "line-opacity": 0.95 },
   }, "buildings");
-  add("nav-active-case", "nav-active", "#082f49", 15, 0.98);
-  add("nav-active-line", "nav-active", "#06b6d4", 8.5, 0.98);
+  add("nav-active-case", "nav-active", "#0b3d91", 16, 0.98);
+  add("nav-active-line", "nav-active", "#1d6ff2", 9.5, 0.98);
 }
 
 function tileX(lng: number, zoom: number) {
@@ -319,7 +319,7 @@ function MapCanvas(props: Props) {
             m.jumpTo({
               center: [freePos.lng, freePos.lat],
               bearing: freePos.heading,
-              pitch: view === "aerial" ? 58 : 0,
+              pitch: view === "aerial" ? 60 : 0,
               zoom,
               padding: { top: cachedH * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
             });
@@ -331,7 +331,7 @@ function MapCanvas(props: Props) {
       const { lng, lat, heading, speed, at } = e.pose;
       vehicle.current?.setLngLat([lng, lat]).setRotation(heading);
       if (follow) {
-        const zoomTarget = (view === "aerial" ? 18 : 17.2) - Math.min(1.25, speed / 24);
+        const zoomTarget = (view === "aerial" ? 18.3 : 17.2) - Math.min(1.25, speed / 24);
         const zoom = Math.abs(zoomTarget - lastCam.zoom) > 2 || lastCam.zoom < 0
           ? zoomTarget
           : lastCam.zoom + (zoomTarget - lastCam.zoom) * (1 - Math.exp(-dt * 2.5));
@@ -342,7 +342,7 @@ function MapCanvas(props: Props) {
           m.jumpTo({
             center: [lng, lat],
             bearing: heading,
-            pitch: view === "aerial" ? 58 : 0,
+            pitch: view === "aerial" ? 60 : 0,
             zoom,
             padding: { top: cachedH * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
           });

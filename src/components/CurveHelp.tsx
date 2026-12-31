@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { NavState } from "@/lib/client/engine";
 import type { RouteOption } from "@/lib/types";
 
@@ -24,6 +24,7 @@ export default function CurveHelp({ nav, route }: { nav: NavState; route: RouteO
     const to = centerAt + 130;
     // Distâncias acumuladas ao longo da rota.
     const pts: { x: number; y: number; at: number }[] = [];
+    const seg: { lng: number; lat: number; at: number }[] = [];
     let acc = 0;
     const kx = 111320 * Math.cos((route.coords[0][1] * Math.PI) / 180);
     for (let i = 0; i < route.coords.length; i++) {
@@ -34,6 +35,7 @@ export default function CurveHelp({ nav, route }: { nav: NavState; route: RouteO
       }
       if (acc >= from && acc <= to) {
         pts.push({ x: route.coords[i][0] * kx, y: -route.coords[i][1] * 110540, at: acc });
+        seg.push({ lng: route.coords[i][0], lat: route.coords[i][1], at: acc });
       }
       if (acc > to) break;
     }
@@ -63,7 +65,9 @@ export default function CurveHelp({ nav, route }: { nav: NavState; route: RouteO
     }));
     const carAt = nav.at;
     const car = proj.reduce((best, p) => (Math.abs(p.at - carAt) < Math.abs(best.at - carAt) ? p : best), proj[0]);
-    return { line: proj.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" "), car, end: proj[proj.length - 1] };
+    const center = seg.reduce((best, p) => (Math.abs(p.at - centerAt) < Math.abs(best.at - centerAt) ? p : best), seg[0]);
+    const carCoord = seg.reduce((best, p) => (Math.abs(p.at - carAt) < Math.abs(best.at - carAt) ? p : best), seg[0]);
+    return { line: proj.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" "), car, end: proj[proj.length - 1], seg, center, carCoord };
   }, [route, showCurve, showTurn, curve, next, nav.at]);
 
   if ((!showCurve && !showTurn) || !drawing) return null;
@@ -81,17 +85,106 @@ export default function CurveHelp({ nav, route }: { nav: NavState; route: RouteO
       <p className={`text-sm font-black ${dangerous ? "text-red-300" : "text-amber-200"}`}>
         {dangerous ? "⚠ Curva perigosa" : "Curva"} à {side === "left" ? "esquerda" : "direita"}
       </p>
-      <svg viewBox="0 0 170 190" className="w-full max-w-40" role="img" aria-label={`Desenho da curva à ${side === "left" ? "esquerda" : "direita"}`}>
-        <polyline points={drawing.line} fill="none" stroke="#082f49" strokeWidth="17" strokeLinecap="round" strokeLinejoin="round" />
-        <polyline points={drawing.line} fill="none" stroke={dangerous ? "#f87171" : "#f59e0b"} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx={drawing.car.x} cy={drawing.car.y} r="7" fill="#22d3ee" stroke="#fff" strokeWidth="2.5" />
-        <circle cx={drawing.end.x} cy={drawing.end.y} r="5" fill="#fff" />
-      </svg>
+      <CurveMapImage drawing={drawing} dangerous={dangerous} />
+      <p className="text-[10px] text-slate-400">Imagem do mapa © OpenStreetMap</p>
       <p className="text-2xl leading-none font-black">{distance} m</p>
       <p className="text-xs font-bold text-slate-200">
         Faça a curva a até <span className="text-base font-black text-emerald-300">{advisory} km/h</span>
       </p>
       <p className="text-[11px] text-slate-300">Reduza antes, acelere só na saída.</p>
     </aside>
+  );
+}
+
+/** Imagem real do mapa na curva: blocos do OpenStreetMap com a rota por cima. */
+function CurveMapImage({
+  drawing,
+  dangerous,
+}: {
+  drawing: { seg: { lng: number; lat: number; at: number }[]; center: { lng: number; lat: number }; carCoord: { lng: number; lat: number } };
+  dangerous: boolean;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const centerKey = `${drawing.center.lng.toFixed(4)},${drawing.center.lat.toFixed(4)}`;
+  useEffect(() => {
+    const c = canvas.current;
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    const W = c.width;
+    const H = c.height;
+    const Z = 17;
+    const world = 256 * 2 ** Z;
+    const px = (lng: number) => ((lng + 180) / 360) * world;
+    const py = (lat: number) => {
+      const r = (lat * Math.PI) / 180;
+      return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * world;
+    };
+    const cx = px(drawing.center.lng);
+    const cy = py(drawing.center.lat);
+    ctx.fillStyle = "#dbe7d3";
+    ctx.fillRect(0, 0, W, H);
+    let alive = true;
+    const drawRoute = () => {
+      if (!alive) return;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      for (const [color, width] of [["#082f49", 13], [dangerous ? "#ef4444" : "#f59e0b", 7]] as const) {
+        ctx.beginPath();
+        drawing.seg.forEach((p, i) => {
+          const x = px(p.lng) - cx + W / 2;
+          const y = py(p.lat) - cy + H / 2;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+      const carX = px(drawing.carCoord.lng) - cx + W / 2;
+      const carY = py(drawing.carCoord.lat) - cy + H / 2;
+      ctx.beginPath();
+      ctx.arc(carX, carY, 8, 0, Math.PI * 2);
+      ctx.fillStyle = "#22d3ee";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#fff";
+      ctx.stroke();
+    };
+    const x0 = Math.floor((cx - W / 2) / 256);
+    const x1 = Math.floor((cx + W / 2) / 256);
+    const y0 = Math.floor((cy - H / 2) / 256);
+    const y1 = Math.floor((cy + H / 2) / 256);
+    let pending = 0;
+    for (let tx = x0; tx <= x1; tx++) {
+      for (let ty = y0; ty <= y1; ty++) {
+        pending++;
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          if (alive) ctx.drawImage(img, tx * 256 - cx + W / 2, ty * 256 - cy + H / 2);
+          if (--pending === 0) drawRoute();
+        };
+        img.onerror = () => {
+          if (--pending === 0) drawRoute();
+        };
+        img.src = `https://tile.openstreetmap.org/${Z}/${tx}/${ty}.png`;
+      }
+    }
+    if (!pending) drawRoute();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [centerKey, dangerous]);
+  return (
+    <canvas
+      ref={canvas}
+      width={340}
+      height={380}
+      className="w-full max-w-44 rounded-2xl border-2 border-white/50 shadow-lg"
+      role="img"
+      aria-label="Imagem do mapa mostrando a forma da curva"
+    />
   );
 }
