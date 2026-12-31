@@ -13,6 +13,7 @@ import { encodePolyline, Path } from "@/lib/geo";
 import { fmtDistance, fmtDuration, fmtTime, INCIDENT_LABELS } from "@/lib/format";
 import { buildFusionSources } from "./FusionBadge";
 import { collectRadarAlertEvents } from "@/lib/client/radarAlerts";
+import { offlineRoute } from "@/lib/client/offlineRouter";
 import { clearSavedRoute, deleteSavedRouteFromList, downloadRouteTiles, loadSavedRoute, loadSavedRoutes, saveRouteOffline, saveRouteToList, type SavedRoute, type SavedRouteEntry } from "@/lib/client/savedRoute";
 import GpsStatus from "./GpsStatus";
 import { roadName } from "@/lib/guidance";
@@ -667,7 +668,16 @@ export default function Navigator({
       const e = engine.current;
       if (!e) return false;
       if (!navigator.onLine) {
-        // Sem rede não há recálculo: mantém a rota salva e guia de volta a ela.
+        // Recálculo offline no aparelho, combinando rotas baixadas/salvas.
+        const dest = points[points.length - 1];
+        const sources = [...(result?.routes ?? []), ...savedRoutesRef.current.map((r) => r.route)];
+        const offline = dest && sources.length ? offlineRoute(from, dest, sources) : null;
+        if (offline) {
+          launch(offline, e.mode, e);
+          voice.current?.say("Sem internet. Rota recalculada no aparelho.", "guide");
+          notify("Sem internet — rota recalculada offline no celular.");
+          return true;
+        }
         e.rerouteFailed();
         if (Date.now() - offlineRerouteNoticeAt.current > 60000) {
           offlineRerouteNoticeAt.current = Date.now();
@@ -691,7 +701,7 @@ export default function Navigator({
         return false;
       }
     },
-    [remainingPoints, settings.avoidTolls, settings.avoidHighways, settings.profile, launch, notify, saveCurrentRoute],
+    [remainingPoints, settings.avoidTolls, settings.avoidHighways, settings.profile, launch, notify, saveCurrentRoute, result],
   );
   useEffect(() => {
     rerouteRef.current = reroute;
