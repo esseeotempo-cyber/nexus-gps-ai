@@ -535,17 +535,19 @@ function VoicePicker({ settings, voiceOptions, onSettings }: { settings: Setting
       <h2 className="mb-1 text-base font-bold">Voz da Muse</h2>
       <p className="mb-2 text-sm text-muted">Toque em Ouvir para testar cada voz do celular e escolha a que você gostar.</p>
       <ul className="space-y-1.5">
-        {[{ name: "", lang: "pt-BR" }, ...voiceOptions].map((voice) => {
-          const on = settings.voiceName === voice.name;
+        {[{ name: "__minha-voz__", lang: "sua voz gravada" }, { name: "", lang: "pt-BR" }, ...voiceOptions].map((voice) => {
+          const on = voice.name === "__minha-voz__" ? settings.userVoiceDefault : !settings.userVoiceDefault && settings.voiceName === voice.name;
           return (
             <li key={voice.name || "auto"} className={`flex items-center gap-2 rounded-2xl border px-3 py-2 ${on ? "border-route bg-raised" : "border-edge"}`}>
-              <button type="button" aria-pressed={on} onClick={() => onSettings({ voiceName: voice.name })} className="min-w-0 flex-1 text-left">
-                <span className="block truncate text-sm font-semibold">{voice.name || "Automática"}</span>
+              <button type="button" aria-pressed={on} onClick={() => onSettings(voice.name === "__minha-voz__" ? { userVoiceDefault: true } : { userVoiceDefault: false, voiceName: voice.name })} className="min-w-0 flex-1 text-left">
+                <span className="block truncate text-sm font-semibold">{voice.name === "__minha-voz__" ? "🎙 Minha voz" : voice.name || "Automática"}</span>
                 <span className="block text-xs text-muted">{on ? "Usando esta voz" : voice.lang}</span>
               </button>
-              <button type="button" onClick={() => previewVoice(voice.name)} className="btn-quiet min-h-9 shrink-0 px-3 text-sm font-bold">
-                Ouvir
-              </button>
+              {voice.name !== "__minha-voz__" && (
+                <button type="button" onClick={() => previewVoice(voice.name)} className="btn-quiet min-h-9 shrink-0 px-3 text-sm font-bold">
+                  Ouvir
+                </button>
+              )}
             </li>
           );
         })}
@@ -653,9 +655,10 @@ function UserVoiceRecorder({ settings, onSettings }: { settings: Settings; onSet
       rec.ondataavailable = (e) => chunks.push(e.data);
       rec.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
-        void saveRecording(id, new Blob(chunks, { type: rec.mimeType })).then(() =>
-          setRecorded((r) => new Set(r).add(id)),
-        );
+        void saveRecording(id, new Blob(chunks, { type: rec.mimeType })).then(() => {
+          setRecorded((r) => new Set(r).add(id));
+          window.dispatchEvent(new Event("nexus-voice-updated"));
+        });
         setRecording("");
       };
       setRecording(id);
