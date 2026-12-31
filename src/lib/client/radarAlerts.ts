@@ -12,7 +12,9 @@ export type RadarAlertNavigationState = {
 export function shouldMonitorRadarAlerts(nav: RadarAlertNavigationState | null | undefined): boolean {
   if (!nav || nav.status !== "active") return false;
   if (nav.mode === "simulation") return true;
-  return nav.mode === "gps" && !nav.gpsStale;
+  // GPS momentaneamente fraco não pode silenciar o alerta de radar:
+  // a última posição conhecida ainda serve para avisar.
+  return nav.mode === "gps";
 }
 
 export type RadarAlertEvent = { message: string; priority: "info" | "guide" };
@@ -30,7 +32,9 @@ export function collectRadarAlertEvents(nav: RadarAlertProgress | null | undefin
       const key = `${radar.id}:${threshold}`;
       if (distance <= threshold && !seen.has(key)) {
         seen.add(key);
-        events.push({ message: threshold === 1000 ? "Radar a um quilômetro." : threshold === 500 ? "Radar a quinhentos metros." : "Radar a duzentos metros.", priority: "info" });
+        const spoken = distance >= 900 ? "um quilômetro" : distance >= 400 ? "quinhentos metros" : distance >= 150 ? "duzentos metros" : `${Math.max(50, Math.round(distance / 50) * 50)} metros`;
+        const limitText = radar.maxspeed ? ` Limite de ${radar.maxspeed} quilômetros por hora.` : "";
+        events.push({ message: `Atenção, radar a ${spoken}.${limitText}`, priority: "guide" });
         break;
       }
     }

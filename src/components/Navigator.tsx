@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Building2, Camera, CarFront, Crosshair, Eye, Map as MapIcon, MessageCircle, Mic, Mountain, Save, Share2, Volume2, VolumeX, WifiOff } from "lucide-react";
+import { AlertTriangle, Building2, Camera, CarFront, Crosshair, Eye, Map as MapIcon, Maximize, MessageCircle, Mic, Minimize, Mountain, Save, Share2, Volume2, VolumeX, WifiOff } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -21,6 +21,7 @@ import type { CopilotAction, CopilotControl, Incident, IncidentType, LngLat, Pla
 import { TrailRecorder, calculateTrailStats, createGpx, parseGpx, readWaypoints, saveWaypoint, deleteWaypoint, requestCompassPermission, compassReading, saveTrack, listTracks, getTrack, type TrailStats, type TrailWaypoint, type TrackSummary, type LoggerProfileName } from "@/lib/trailmate";
 import AppNav from "./AppNav";
 import CopilotPanel, { type Message } from "./CopilotPanel";
+import CurveHelp from "./CurveHelp";
 import Dialog from "./Dialog";
 import { ManeuverCard, RadarNotice, RoadNotice, RouteRadar, SimulationBar, Speed, TripBar } from "./NavHud";
 import RoutePlanner, { type SavedPlace } from "./RoutePlanner";
@@ -110,6 +111,16 @@ export default function Navigator({
   const [freePos, setFreePos] = useState<{ lng: number; lat: number; heading: number; speedKmh: number } | null>(null);
   // Planejar ligando pontos no mapa: null = desligado; lista = pontos tocados.
   const [planPoints, setPlanPoints] = useState<PlaceHit[] | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const onFs = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else void document.documentElement.requestFullscreen().catch(() => setToast("Tela inteira não disponível neste navegador."));
+  }, []);
   const freeWatch = useRef<number | null>(null);
   const freeCheckAt = useRef(0);
   const freeRadarSeen = useRef(new Set<string>());
@@ -209,9 +220,43 @@ export default function Navigator({
     if (!navigating || !nav) return;
     for (const event of collectRadarAlertEvents(nav, speedCameras ?? [], radarAlerts.current)) {
       voice.current?.say(event.message, event.priority);
+      setToast(event.message);
+      try {
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.35);
+        osc.onended = () => void ctx.close();
+      } catch { /* sem bip, a voz e o aviso visual bastam */ }
     }
   }, [navigating, nav, speedCameras]);
   useEffect(() => engine.current?.setLead(lead), [lead, routeKey]);
+  // Alerta de ponto de risco: curva perigosa ou acidente/perigo à frente na rota.
+  const riskSeen = useRef(new Set<string>());
+  const [riskAlert, setRiskAlert] = useState("");
+  useEffect(() => { riskSeen.current.clear(); }, [routeKey]);
+  useEffect(() => {
+    if (!navigating || !nav) return;
+    const incidents = [...(route?.incidents ?? []), ...(liveIncidents ?? [])].filter(
+      (i) => (i.type === "acidente" || i.type === "perigo") && i.at !== undefined && i.at - nav.at > 0 && i.at - nav.at < 700,
+    );
+    const dangerCurve = nav.curve?.dangerous && nav.curve.in < 500 ? nav.curve : null;
+    const key = incidents[0] ? `inc-${incidents[0].id}` : dangerCurve ? `curva-${Math.round(dangerCurve.at)}` : "";
+    if (!key || riskSeen.current.has(key)) return;
+    riskSeen.current.add(key);
+    const text = incidents[0]
+      ? `⚠ Ponto de risco à frente: ${INCIDENT_LABELS[incidents[0].type].toLowerCase()} a ${Math.round((incidents[0].at ?? nav.at) - nav.at)} metros. Reduza e redobre a atenção.`
+      : `⚠ Curva perigosa a ${Math.round(dangerCurve!.in)} metros. Reduza para ${dangerCurve!.advisory} por hora.`;
+    setRiskAlert(text);
+    voice.current?.say(text.replace("⚠ ", ""), "guide");
+    const t = setTimeout(() => setRiskAlert(""), 9000);
+    return () => clearTimeout(t);
+  }, [navigating, nav, route, liveIncidents]);
   useEffect(() => engine.current?.setSpeedCorrection(settings.speedCorrectionKmh), [settings.speedCorrectionKmh, routeKey]);
 
   const update = useCallback(
@@ -1212,6 +1257,12 @@ export default function Navigator({
             planPoints={planLngLats}
           />
           {driver && <DriverView engine={engine} nav={navRef} routeKey={routeKey} camera={camera} />}
+          {navigating && nav && <CurveHelp nav={nav} route={effectiveRoute ?? route} />}
+          {riskAlert && (
+            <p role="alert" className="absolute top-3 left-1/2 z-30 w-[min(22rem,calc(100%-2rem))] -translate-x-1/2 rounded-2xl bg-red-600/95 px-4 py-2.5 text-center text-sm font-extrabold text-white shadow-lg">
+              {riskAlert}
+            </p>
+          )}
 
           {!navigating && !free && (
             <>
@@ -1222,6 +1273,9 @@ export default function Navigator({
                 </button>
                 <button type="button" className="hud-btn" aria-label="Abrir a Muse, sua copiloto" aria-pressed={copilot} onClick={() => setCopilot((v) => !v)}>
                   <Mic className="size-5" aria-hidden />
+                </button>
+                <button type="button" className="hud-btn" aria-label={fullscreen ? "Sair da tela inteira" : "Tela inteira"} aria-pressed={fullscreen} onClick={toggleFullscreen}>
+                  {fullscreen ? <Minimize className="size-5" aria-hidden /> : <Maximize className="size-5" aria-hidden />}
                 </button>
               </div>
             </>
@@ -1319,6 +1373,9 @@ export default function Navigator({
                     <button type="button" className="hud-dock-btn" aria-label="Compartilhar chegada" onClick={() => setDialog("share")}>
                       <Share2 className="size-5" aria-hidden />
                     </button>
+                    <button type="button" className="hud-dock-btn" aria-label={fullscreen ? "Sair da tela inteira" : "Tela inteira"} aria-pressed={fullscreen} onClick={toggleFullscreen}>
+                      {fullscreen ? <Minimize className="size-5" aria-hidden /> : <Maximize className="size-5" aria-hidden />}
+                    </button>
                     <button
                       type="button"
                       className="hud-dock-btn"
@@ -1413,7 +1470,7 @@ export default function Navigator({
             </div>
           )}
 
-          {!copilot && (navigating || free) && !museBarOpen && (
+          {!copilot && !museBarOpen && !planPoints && (
             <button
               type="button"
               aria-label="Abrir campo da Muse"
@@ -1425,9 +1482,9 @@ export default function Navigator({
             </button>
           )}
 
-          {!copilot && ((!navigating && !free) || museBarOpen) && (
+          {!copilot && museBarOpen && (
             <form
-              className="hud-glass absolute top-[4.25rem] left-1/2 z-20 flex w-[min(19rem,calc(100%-5rem))] -translate-x-1/2 items-center gap-1.5 rounded-full py-1 pr-1 pl-3 short:hidden"
+              className="hud-glass absolute right-3 bottom-44 z-20 flex w-[min(19rem,calc(100%-5rem))] items-center gap-1.5 rounded-full py-1 pr-1 pl-3"
               onSubmit={(e) => {
                 e.preventDefault();
                 setMuseCommand(museField.trim());
@@ -1449,7 +1506,7 @@ export default function Navigator({
               <button type="submit" className="shrink-0 rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 px-2.5 py-1 text-xs font-extrabold text-[#06223d]">
                 Assumir
               </button>
-              {navigating && (
+              {(
                 <button
                   type="button"
                   aria-label="Recolher campo da Muse"
