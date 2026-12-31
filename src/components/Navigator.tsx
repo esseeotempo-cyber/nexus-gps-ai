@@ -1136,6 +1136,10 @@ export default function Navigator({
   const destPoint = useMemo<LngLat | null>(() => (destination ? [destination.lng, destination.lat] : null), [destination]);
   const stopPoints = useMemo<LngLat[]>(() => stops.map((s) => [s.lng, s.lat]), [stops]);
   const mapRoutes = useMemo(() => (route ? [route] : (result?.routes ?? NO_ROUTES)), [route, result]);
+  const planLngLats = useMemo<LngLat[] | null>(
+    () => (planPoints ? planPoints.map((pt) => [pt.lng, pt.lat] as LngLat) : null),
+    [planPoints],
+  );
   const unfollow = useCallback(() => setFollow(false), []);
   const savedCamerasRef = useRef(savedRoute?.speedCameras);
   useEffect(() => { savedCamerasRef.current = savedRoute?.speedCameras; }, [savedRoute?.speedCameras]);
@@ -1205,7 +1209,7 @@ export default function Navigator({
             onSpeedCameras={handleSpeedCameras}
             savedSpeedCameras={savedRoute?.speedCameras}
             freePos={freePos}
-            planPoints={planPoints ? planPoints.map((pt) => [pt.lng, pt.lat] as LngLat) : null}
+            planPoints={planLngLats}
           />
           {driver && <DriverView engine={engine} nav={navRef} routeKey={routeKey} camera={camera} />}
 
