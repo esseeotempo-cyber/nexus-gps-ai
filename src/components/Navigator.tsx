@@ -108,6 +108,8 @@ export default function Navigator({
   const [savingRoute, setSavingRoute] = useState(false);
   // Navegação sem rota (modo livre): segue o GPS sem destino.
   const [freePos, setFreePos] = useState<{ lng: number; lat: number; heading: number; speedKmh: number } | null>(null);
+  // Planejar ligando pontos no mapa: null = desligado; lista = pontos tocados.
+  const [planPoints, setPlanPoints] = useState<PlaceHit[] | null>(null);
   const freeWatch = useRef<number | null>(null);
   const freeCheckAt = useRef(0);
   const freeRadarSeen = useRef(new Set<string>());
@@ -358,8 +360,19 @@ export default function Navigator({
     );
   }, [notify]);
 
+  const planPointsRef = useRef<PlaceHit[] | null>(null);
+  useEffect(() => { planPointsRef.current = planPoints; }, [planPoints]);
   const pickPoint = useCallback(async (p: LngLat) => {
-    const fallback: PlaceHit = { id: p.join(), name: "Ponto no mapa", detail: "", lng: p[0], lat: p[1] };
+    const fallback: PlaceHit = { id: `ponto-${p.join()}-${Date.now()}`, name: "Ponto no mapa", detail: "", lng: p[0], lat: p[1] };
+    if (planPointsRef.current) {
+      if (planPointsRef.current.length >= 8) return notify("Máximo de 8 pontos ligados.");
+      setPlanPoints((pts) => (pts ? [...pts, fallback] : pts));
+      try {
+        const hit = await api<PlaceHit | null>(`/api/reverse?lat=${p[1]}&lng=${p[0]}`);
+        if (hit) setPlanPoints((pts) => pts?.map((x) => (x.id === fallback.id ? { ...fallback, name: hit.name } : x)) ?? pts);
+      } catch { /* nome genérico basta */ }
+      return;
+    }
     setDestination(fallback);
     try {
       const hit = await api<PlaceHit | null>(`/api/reverse?lat=${p[1]}&lng=${p[0]}`);
@@ -368,7 +381,16 @@ export default function Navigator({
     } catch {
       /* o nome genérico basta */
     }
-  }, []);
+  }, [notify]);
+  const generateFromPoints = useCallback(() => {
+    const pts = planPointsRef.current;
+    if (!pts || pts.length < 2) return notify("Toque em pelo menos 2 pontos no mapa.");
+    setOrigin(pts[0]);
+    setStops(pts.slice(1, -1));
+    setDestination(pts[pts.length - 1]);
+    setPlanPoints(null);
+    notify(`Rota gerada ligando ${pts.length} pontos.`);
+  }, [notify]);
 
   const active = result?.routes.find((r) => r.id === activeId) ?? null;
 
@@ -1183,6 +1205,7 @@ export default function Navigator({
             onSpeedCameras={handleSpeedCameras}
             savedSpeedCameras={savedRoute?.speedCameras}
             freePos={freePos}
+            planPoints={planPoints ? planPoints.map((pt) => [pt.lng, pt.lat] as LngLat) : null}
           />
           {driver && <DriverView engine={engine} nav={navRef} routeKey={routeKey} camera={camera} />}
 
@@ -1200,10 +1223,40 @@ export default function Navigator({
             </>
           )}
 
-          {!navigating && !free && (
-            <button type="button" onClick={startFreeDrive} className="hud-glass absolute bottom-24 left-3 z-20 rounded-full px-4 py-2.5 text-sm font-extrabold text-white">
-              Dirigir sem rota
-            </button>
+          {!navigating && !free && !planPoints && (
+            <div className="absolute bottom-24 left-3 z-20 flex flex-col items-start gap-2">
+              <button type="button" onClick={() => { setPlanPoints([]); notify("Toque no mapa para ligar os pontos da rota."); }} className="hud-glass rounded-full px-4 py-2.5 text-sm font-extrabold text-white">
+                📍 Ligar pontos
+              </button>
+              <button type="button" onClick={startFreeDrive} className="hud-glass rounded-full px-4 py-2.5 text-sm font-extrabold text-white">
+                Dirigir sem rota
+              </button>
+            </div>
+          )}
+          {planPoints && (
+            <div className="hud-glass absolute inset-x-3 bottom-24 z-20 rounded-3xl p-3 text-white">
+              <p className="mb-2 text-sm font-extrabold">
+                {planPoints.length === 0
+                  ? "Toque no mapa no ponto de partida"
+                  : planPoints.length === 1
+                    ? "Partida marcada — toque nos próximos pontos"
+                    : `${planPoints.length} pontos ligados — toque para adicionar ou gere a rota`}
+              </p>
+              {planPoints.length > 0 && (
+                <p className="mb-2 truncate text-xs text-slate-300">{planPoints.map((pt, i) => `${i + 1}. ${pt.name}`).join("  →  ")}</p>
+              )}
+              <div className="flex gap-2">
+                <button type="button" onClick={generateFromPoints} disabled={planPoints.length < 2} className="flex-1 rounded-full bg-emerald-500 px-4 py-2.5 text-sm font-extrabold text-white disabled:opacity-40">
+                  Gerar rota
+                </button>
+                <button type="button" onClick={() => setPlanPoints((pts) => (pts ? pts.slice(0, -1) : pts))} disabled={!planPoints.length} className="rounded-full bg-white/15 px-4 py-2.5 text-sm font-extrabold disabled:opacity-40">
+                  Desfazer
+                </button>
+                <button type="button" onClick={() => setPlanPoints(null)} className="rounded-full bg-red-500/90 px-4 py-2.5 text-sm font-extrabold">
+                  Cancelar
+                </button>
+              </div>
+            </div>
           )}
           {free && freePos && (
             <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-3">

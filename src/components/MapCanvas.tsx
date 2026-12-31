@@ -31,6 +31,8 @@ type Props = {
   savedSpeedCameras?: SpeedCamera[];
   /** Modo livre: posição do GPS sem rota, para o mapa seguir o carro. */
   freePos?: { lng: number; lat: number; heading: number; speedKmh: number } | null;
+  /** Planejar ligando pontos: toques viram pontos numerados ligados por linha. */
+  planPoints?: LngLat[] | null;
 };
 
 const empty = { type: "FeatureCollection" as const, features: [] };
@@ -97,6 +99,7 @@ function addOverlays(m: MapLibre) {
   m.addSource("main", { type: "geojson", data: empty });
   m.addSource("nav-active", { type: "geojson", data: empty });
   m.addSource("traffic-live", { type: "geojson", data: empty });
+  m.addSource("plan-points", { type: "geojson", data: empty });
   m.addLayer({
     id: "traffic-live-case",
     type: "line",
@@ -140,6 +143,13 @@ function addOverlays(m: MapLibre) {
   add("main-case", "main", "#082f49", 13);
   add("main-line", "main", "#0ea5e9", 7.5);
   // Camada exclusiva da navegação ativa: não altera a rota de pré-visualização nem o mapa-base.
+  m.addLayer({
+    id: "plan-points-line",
+    type: "line",
+    source: "plan-points",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#f59e0b", "line-width": 4, "line-dasharray": [1.6, 1.2], "line-opacity": 0.95 },
+  }, "buildings");
   add("nav-active-case", "nav-active", "#082f49", 15, 0.98);
   add("nav-active-line", "nav-active", "#06b6d4", 8.5, 0.98);
 }
@@ -252,6 +262,9 @@ function MapCanvas(props: Props) {
     m.on("load", () => {
       m.resize();
       if (fallbackRequested.current) activateOnlineFallback();
+    });
+    m.on("click", (e) => {
+      if (latest.current.planPoints && !latest.current.navigating) latest.current.onPickPoint([e.lngLat.lng, e.lngLat.lat]);
     });
     m.on("click", "alts-line", (e) => {
       const id = e.features?.[0]?.properties?.id as string | undefined;
@@ -518,7 +531,10 @@ function MapCanvas(props: Props) {
       markers.current.push(mk);
       return mk;
     };
-    if (!navigating) put(dot("size-5 rounded-full border-4 border-white bg-route shadow-lg"), origin);
+    if (!navigating && !props.planPoints) put(dot("size-5 rounded-full border-4 border-white bg-route shadow-lg"), origin);
+    (props.planPoints ?? []).forEach((pt, i) =>
+      put(dot(`${PIN} ${i === 0 ? "bg-emerald-500" : "bg-amber-500"} text-white`, String(i + 1)), pt),
+    );
     stops.forEach((s, i) => put(dot(`${PIN} bg-raised text-white`, String(i + 1)), s));
     if (destination) {
       const el = document.createElement("div");
@@ -549,7 +565,17 @@ function MapCanvas(props: Props) {
       });
       put(el, [p.lng, p.lat], "bottom");
     }
-  }, [origin, destination, stops, incidents, pois, navigating, created]);
+  }, [origin, destination, stops, incidents, pois, navigating, created, props.planPoints]);
+
+  // Linha tracejada ligando os pontos do planejamento.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !loaded || !m.getSource("plan-points")) return;
+    const pts = props.planPoints ?? [];
+    (m.getSource("plan-points") as GeoJSONSource).setData(
+      pts.length >= 2 ? line(pts, "plan") : empty,
+    );
+  }, [props.planPoints, loaded, styleEpoch]);
 
   // Veículo.
   useEffect(() => {
