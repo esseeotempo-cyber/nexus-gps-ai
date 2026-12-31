@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Building2, Camera, CarFront, Crosshair, Eye, Map as MapIcon, Maximize, MessageCircle, Mic, Minimize, Mountain, Save, Share2, Volume2, VolumeX, WifiOff } from "lucide-react";
+import { AlertTriangle, Building2, Camera, CarFront, Crosshair, Eye, Map as MapIcon, Maximize, MessageCircle, MoreHorizontal, Mic, Minimize, Mountain, Save, Share2, Volume2, VolumeX, WifiOff } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -112,6 +112,7 @@ export default function Navigator({
   // Planejar ligando pontos no mapa: null = desligado; lista = pontos tocados.
   const [planPoints, setPlanPoints] = useState<PlaceHit[] | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [dockOpen, setDockOpen] = useState(false);
   useEffect(() => {
     const onFs = () => setFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", onFs);
@@ -1268,15 +1269,17 @@ export default function Navigator({
             <>
               <div className="absolute top-3 right-3 z-10 flex flex-col items-end gap-2">
                 <ViewSwitch modes={modes} value={shownView} onChange={(view) => update({ view: view === "aerial" ? "driver" : view })} />
-                <button type="button" className="hud-btn" aria-label="Fotos reais da rua" aria-pressed={street} onClick={() => setStreet((v) => !v)}>
-                  <Camera className="size-5" aria-hidden />
-                </button>
-                <button type="button" className="hud-btn" aria-label="Abrir a Muse, sua copiloto" aria-pressed={copilot} onClick={() => setCopilot((v) => !v)}>
-                  <Mic className="size-5" aria-hidden />
-                </button>
                 <button type="button" className="hud-btn" aria-label={fullscreen ? "Sair da tela inteira" : "Tela inteira"} aria-pressed={fullscreen} onClick={toggleFullscreen}>
                   {fullscreen ? <Minimize className="size-5" aria-hidden /> : <Maximize className="size-5" aria-hidden />}
                 </button>
+                <button type="button" className="hud-btn" aria-label="Mais opções" aria-expanded={dockOpen} onClick={() => setDockOpen((v) => !v)}>
+                  <MoreHorizontal className="size-5" aria-hidden />
+                </button>
+                {dockOpen && (
+                  <button type="button" className="hud-btn" aria-label="Fotos reais da rua" aria-pressed={street} onClick={() => { setStreet((v) => !v); setDockOpen(false); }}>
+                    <Camera className="size-5" aria-hidden />
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -1358,6 +1361,10 @@ export default function Navigator({
                     <button type="button" className="hud-dock-btn" aria-label={settings.voice ? "Desligar voz" : "Ligar voz"} onClick={() => update({ voice: !settings.voice })}>
                       {settings.voice ? <Volume2 className="size-5" aria-hidden /> : <VolumeX className="size-5 text-amber" aria-hidden />}
                     </button>
+                    <button type="button" className="hud-dock-btn" aria-label="Mais opções" aria-expanded={dockOpen} onClick={() => setDockOpen((v) => !v)}>
+                      <MoreHorizontal className="size-5" aria-hidden />
+                    </button>
+                    {dockOpen && (<>
                     <button type="button" className="hud-dock-btn" aria-label="Falar com a Muse" aria-pressed={copilot} onClick={() => setCopilot((v) => !v)}>
                       <Mic className="size-5" aria-hidden />
                     </button>
@@ -1385,6 +1392,7 @@ export default function Navigator({
                     >
                       <Save className="size-5" aria-hidden />
                     </button>
+                    </>)}
                     {driver ? (
                       <button type="button" className="hud-dock-btn" aria-label={camera === "chase" ? "Câmera interna" : "Câmera atrás do carro"} aria-pressed={camera === "cockpit"} onClick={() => setCamera((c) => (c === "chase" ? "cockpit" : "chase"))}>
                         <Eye className="size-5" aria-hidden />
