@@ -1114,6 +1114,13 @@ export default function Navigator({
   const destPoint = useMemo<LngLat | null>(() => (destination ? [destination.lng, destination.lat] : null), [destination]);
   const stopPoints = useMemo<LngLat[]>(() => stops.map((s) => [s.lng, s.lat]), [stops]);
   const mapRoutes = useMemo(() => (route ? [route] : (result?.routes ?? NO_ROUTES)), [route, result]);
+  const unfollow = useCallback(() => setFollow(false), []);
+  const savedCamerasRef = useRef(savedRoute?.speedCameras);
+  useEffect(() => { savedCamerasRef.current = savedRoute?.speedCameras; }, [savedRoute?.speedCameras]);
+  const handleSpeedCameras = useCallback((items: SpeedCamera[]) => {
+    // Sem rede, não apaga os radares salvos com a rota.
+    if (items.length || navigator.onLine || !savedCamerasRef.current?.length) setSpeedCameras(items);
+  }, []);
   const routePath = useMemo(() => (route ? new Path(route.coords) : null), [route]);
   const sourceLabel = !nav
     ? ""
@@ -1169,14 +1176,11 @@ export default function Navigator({
             engine={engine}
             navigating={navigating}
             follow={follow}
-            onUnfollow={() => setFollow(false)}
+            onUnfollow={unfollow}
             onPickRoute={setActiveId}
             onPickPoi={pickPoi}
             onPickPoint={pickPoint}
-            onSpeedCameras={(items) => {
-              // Sem rede, não apaga os radares salvos com a rota.
-              if (items.length || navigator.onLine || !savedRoute?.speedCameras.length) setSpeedCameras(items);
-            }}
+            onSpeedCameras={handleSpeedCameras}
             savedSpeedCameras={savedRoute?.speedCameras}
             freePos={freePos}
           />
