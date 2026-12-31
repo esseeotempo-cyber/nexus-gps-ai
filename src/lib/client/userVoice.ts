@@ -13,7 +13,7 @@ export const VOICE_PHRASES = [
   { id: "radar", label: "Atenção, radar à frente", match: /radar/i },
   { id: "transito", label: "Atenção, trânsito parado à frente", match: /trânsito parado/i },
   { id: "desvio", label: "Desviando do trânsito parado", match: /desvio|desviando/i },
-  { id: "curva", label: "Curva perigosa, reduza", match: /curva perigosa/i },
+  { id: "curva", label: "Curva perigosa, reduza", match: /curva/i },
   { id: "risco", label: "Ponto de risco à frente, redobre a atenção", match: /ponto de risco|acidente|perigo/i },
   { id: "recalculando", label: "Recalculando a rota", match: /recalcul/i },
   { id: "offline", label: "Sem internet, seguindo pela rota salva", match: /sem internet/i },

@@ -676,6 +676,10 @@ function UserVoiceRecorder({ settings, onSettings }: { settings: Settings; onSet
         <input type="checkbox" checked={settings.userVoiceDefault} onChange={(e) => onSettings({ userVoiceDefault: e.target.checked })} />
         Usar minha voz como padrão do sistema
       </label>
+      <details open={settings.userVoiceDefault}>
+        <summary className="mb-2 cursor-pointer rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-2.5 text-center text-sm font-extrabold text-[#06223d]">
+          🎙 Mudar voz — abrir todas as frases do GPS
+        </summary>
       <ul className="space-y-1.5">
         {VOICE_PHRASES.map((phrase) => (
           <li key={phrase.id} className="flex items-center gap-2 rounded-2xl border border-edge px-3 py-2">
@@ -692,6 +696,7 @@ function UserVoiceRecorder({ settings, onSettings }: { settings: Settings; onSet
           </li>
         ))}
       </ul>
+      </details>
     </section>
   );
 }
