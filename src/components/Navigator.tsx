@@ -288,9 +288,13 @@ export default function Navigator({
         .filter((i) => (i.type === "congestionamento" || i.type === "interdicao") && (i.severity >= 2 || i.delayS > 180) && i.at !== undefined && i.at - nav.at > 200 && i.at - nav.at < 2500)
         .sort((a, b) => (a.at ?? 0) - (b.at ?? 0))[0]
     : undefined;
-  const detour = stoppedAhead && stoppedAhead.id !== detourDismissed && nav
-    ? { id: stoppedAhead.id, at: stoppedAhead.at ?? nav.at, dist: Math.round((stoppedAhead.at ?? nav.at) - nav.at) }
-    : null;
+  const detour = useMemo(
+    () =>
+      stoppedAhead && stoppedAhead.id !== detourDismissed && nav
+        ? { id: stoppedAhead.id, at: stoppedAhead.at ?? nav.at, dist: Math.round((stoppedAhead.at ?? nav.at) - nav.at) }
+        : null,
+    [stoppedAhead, detourDismissed, nav],
+  );
   useEffect(() => {
     if (!stoppedAhead || !nav || detourSeen.current.has(stoppedAhead.id)) return;
     detourSeen.current.add(stoppedAhead.id);
