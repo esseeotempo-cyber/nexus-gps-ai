@@ -450,6 +450,22 @@ export default function Navigator({
       /* o nome genérico basta */
     }
   }, [notify]);
+  const pendingAutoSave = useRef(false);
+  const citiesRoute = useCallback(async (names: string[], save: boolean) => {
+    const hits: PlaceHit[] = [];
+    for (const name of names) {
+      try {
+        const found = await api<PlaceHit[]>(`/api/geocode?q=${encodeURIComponent(name)}&lat=${origin.lat}&lng=${origin.lng}`);
+        if (found[0]) hits.push({ ...found[0], name: found[0].name || name });
+      } catch { /* cidade nao encontrada: avisa abaixo */ }
+    }
+    if (hits.length < 2) { notify("Não encontrei essas cidades. Confira os nomes e tente de novo."); return; }
+    pendingAutoSave.current = save;
+    setOrigin(hits[0]);
+    setStops(hits.slice(1, -1).slice(0, 6));
+    setDestination(hits[hits.length - 1]);
+    notify(`Rota por ${hits.map((h) => h.name).join(" → ")}${save ? " — salvando para navegar sem internet" : ""}.`);
+  }, [origin, notify]);
   const generateFromPoints = useCallback(() => {
     const pts = planPointsRef.current;
     if (!pts || pts.length < 2) return notify("Toque em pelo menos 2 pontos no mapa.");
@@ -683,6 +699,12 @@ export default function Navigator({
   );
 
   /** Retoma a rota salva no aparelho, sem nenhuma chamada de rede. */
+  useEffect(() => {
+    if (pendingAutoSave.current && active && !navigating) {
+      pendingAutoSave.current = false;
+      void saveCurrentRoute(active);
+    }
+  }, [active, navigating, saveCurrentRoute]);
   const resumeEntry = useCallback((entry: SavedRoute) => {
     skipFetch.current = true;
     request.current++;
@@ -1748,6 +1770,7 @@ export default function Navigator({
         onExportGpx={exportLastGpx}
         onEnableCompass={enableCompass}
         onPois={loadPois}
+        onCitiesRoute={(names, save) => void citiesRoute(names, save)}
         savedRoutes={savedRoutes}
         onResumeSaved={resumeEntry}
         onDeleteSaved={(id) => void deleteSavedRouteFromList(id).then(setSavedRoutes)}
