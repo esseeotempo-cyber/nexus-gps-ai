@@ -265,6 +265,21 @@ export default function Navigator({
   useEffect(() => engine.current?.setSpeedCorrection(settings.speedCorrectionKmh), [settings.speedCorrectionKmh, routeKey]);
   // Trânsito parado à frente: avisa e oferece desvio curto de retomada.
   const [detourDismissed, setDetourDismissed] = useState("");
+  const [backInfo, setBackInfo] = useState<{ arrow: string; dist: number } | null>(null);
+  useEffect(() => {
+    if (!navigating || online || !nav?.offRoute || !route) return;
+    const pose = engine.current?.pose;
+    if (!pose) return;
+    let best = route.coords[0];
+    let bestD = Infinity;
+    for (const c of route.coords) {
+      const d = Math.hypot((c[0] - pose.lng) * 111320, (c[1] - pose.lat) * 110540);
+      if (d < bestD) { bestD = d; best = c; }
+    }
+    const bearing = (Math.atan2(best[0] - pose.lng, best[1] - pose.lat) * 180) / Math.PI;
+    const rel = ((bearing - pose.heading + 540) % 360) - 180;
+    setBackInfo({ arrow: Math.abs(rel) < 30 ? "⬆" : rel > 0 ? "➡" : "⬅", dist: Math.round(bestD) });
+  }, [navigating, online, nav, route]);
   const detourSeen = useRef(new Set<string>());
   useEffect(() => { detourSeen.current.clear(); }, [routeKey]);
   const stoppedAhead = navigating && nav
@@ -1545,13 +1560,20 @@ export default function Navigator({
             </div>
           )}
 
-          {navigating && !online && (
-            <p
-              role="status"
-              className="hud-glass absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-sm font-bold whitespace-nowrap text-amber-200"
-            >
-              <WifiOff className="size-4" aria-hidden /> Sem internet — seguindo pela rota salva
-            </p>
+          {navigating && !online && nav && (
+            <div role="status" className="hud-glass absolute top-3 left-1/2 z-20 w-[min(22rem,calc(100%-2rem))] -translate-x-1/2 rounded-3xl px-4 py-2.5 text-center text-amber-100">
+              <p className="flex items-center justify-center gap-2 text-sm font-extrabold">
+                <WifiOff className="size-4" aria-hidden /> Sem internet — proteção offline ativa
+              </p>
+              <p className="mt-0.5 text-xs font-semibold text-slate-200">
+                Rota salva no celular · faltam {(nav.remainingM / 1000).toFixed(1).replace(".", ",")} km · chegada {new Date(nav.eta).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · radares salvos avisando
+              </p>
+              {backInfo && nav.offRoute && (
+                <p className="mt-1 rounded-full bg-red-600/90 px-3 py-1 text-sm font-extrabold text-white">
+                  {backInfo.arrow} Fora da rota: volte {backInfo.dist} m para o caminho destacado
+                </p>
+              )}
+            </div>
           )}
 
           {tileProgress && (
