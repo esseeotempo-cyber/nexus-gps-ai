@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowUp, ChevronDown, Crosshair, ExternalLink, Flag, Loader2, Play, X } from "lucide-react";
 import Link from "next/link";
-import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useId, useState, useSyncExternalStore, type ReactNode, useEffect } from "react";
 import { fmtDistance, fmtDuration, PLACE_CATEGORIES, POI_LABELS } from "@/lib/format";
 import { PROFILES, type Profile, type Settings } from "@/lib/settings";
 import type { LngLat, PlaceHit, Poi, PoiCategory, RoutesResponse } from "@/lib/types";
@@ -10,6 +10,7 @@ import type { TrailStats, TrailWaypoint, TrackSummary, LoggerProfileName } from 
 import PlaceSearch from "./PlaceSearch";
 import { getOdometerKm, setOdometerKm } from "@/lib/client/odometer";
 import type { SavedRouteEntry } from "@/lib/client/savedRoute";
+import { VOICE_PHRASES, deleteRecording, loadRecordings, saveRecording } from "@/lib/client/userVoice";
 
 export type SavedPlace = { id: string; name: string; category: string; address: string; lat: number; lng: number };
 
@@ -290,6 +291,7 @@ export default function RoutePlanner({
             )}
             <CalibrationSettings settings={settings} onSettings={onSettings} />
             <VoicePicker settings={settings} voiceOptions={voiceOptions} onSettings={onSettings} />
+            <UserVoiceRecorder settings={settings} onSettings={onSettings} />
             <section>
               <h2 className="mb-2 text-base font-bold">Experimente uma rota real</h2>
               <ul className="divide-y divide-edge/60">
@@ -632,6 +634,61 @@ function CitiesRoute({ onCitiesRoute }: { onCitiesRoute: (names: string[], save:
       >
         Gerar rota pelas cidades{save ? " e salvar" : ""}
       </button>
+    </section>
+  );
+}
+
+/** Gravar a própria voz para a navegação falar com ela nas frases principais. */
+function UserVoiceRecorder({ settings, onSettings }: { settings: Settings; onSettings: (patch: Partial<Settings>) => void }) {
+  const [recorded, setRecorded] = useState<Set<string>>(new Set());
+  const [recording, setRecording] = useState("");
+  useEffect(() => {
+    void loadRecordings().then((m) => setRecorded(new Set(m.keys()))).catch(() => {});
+  }, []);
+  const record = async (id: string) => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      rec.ondataavailable = (e) => chunks.push(e.data);
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        void saveRecording(id, new Blob(chunks, { type: rec.mimeType })).then(() =>
+          setRecorded((r) => new Set(r).add(id)),
+        );
+        setRecording("");
+      };
+      setRecording(id);
+      rec.start();
+      setTimeout(() => rec.state !== "inactive" && rec.stop(), 4000);
+    } catch {
+      setRecording("");
+    }
+  };
+  return (
+    <section aria-label="Minha voz na navegação">
+      <h2 className="mb-1 text-base font-bold">Configurações · Minha voz</h2>
+      <p className="mb-2 text-sm text-muted">Leia e grave cada frase, uma por uma (até 4 segundos). Sua voz vira o padrão do sistema na navegação.</p>
+      <label className="mb-2 flex items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" checked={settings.userVoiceDefault} onChange={(e) => onSettings({ userVoiceDefault: e.target.checked })} />
+        Usar minha voz como padrão do sistema
+      </label>
+      <ul className="space-y-1.5">
+        {VOICE_PHRASES.map((phrase) => (
+          <li key={phrase.id} className="flex items-center gap-2 rounded-2xl border border-edge px-3 py-2">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">“{phrase.label}”</span>
+              <span className="block text-xs text-muted">{recorded.has(phrase.id) ? "Gravada ✓" : "Não gravada"}</span>
+            </span>
+            <button type="button" disabled={recording === phrase.id} onClick={() => void record(phrase.id)} className="btn-quiet min-h-9 shrink-0 px-3 text-sm font-bold disabled:opacity-50">
+              {recording === phrase.id ? "Gravando…" : recorded.has(phrase.id) ? "Regravar" : "🎙 Gravar"}
+            </button>
+            {recorded.has(phrase.id) && (
+              <button type="button" aria-label={`Apagar gravação ${phrase.label}`} onClick={() => void deleteRecording(phrase.id).then(() => setRecorded((r) => { const n = new Set(r); n.delete(phrase.id); return n; }))} className="shrink-0 px-1 text-muted">×</button>
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

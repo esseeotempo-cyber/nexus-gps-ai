@@ -14,6 +14,7 @@ import { fmtDistance, fmtDuration, fmtTime, INCIDENT_LABELS } from "@/lib/format
 import { buildFusionSources } from "./FusionBadge";
 import { collectRadarAlertEvents } from "@/lib/client/radarAlerts";
 import { offlineRoute } from "@/lib/client/offlineRouter";
+import { loadRecordings } from "@/lib/client/userVoice";
 import { clearSavedRoute, deleteSavedRouteFromList, downloadRouteTiles, loadSavedRoute, loadSavedRoutes, saveRouteOffline, saveRouteToList, type SavedRoute, type SavedRouteEntry } from "@/lib/client/savedRoute";
 import GpsStatus from "./GpsStatus";
 import { roadName } from "@/lib/guidance";
@@ -170,6 +171,7 @@ export default function Navigator({
     void loadSavedRoute().then((saved) => {
       if (alive && saved) setSavedRoute(saved);
     });
+    void loadRecordings().then((map) => { if (voice.current) voice.current.recordings = map; }).catch(() => {});
     void loadSavedRoutes().then((list) => {
       if (alive) setSavedRoutes(list);
     });
@@ -264,6 +266,11 @@ export default function Navigator({
     setTimeout(() => setRiskAlert(""), 9000);
   }, [navigating, nav, route, liveIncidents]);
   useEffect(() => engine.current?.setSpeedCorrection(settings.speedCorrectionKmh), [settings.speedCorrectionKmh, routeKey]);
+  useEffect(() => {
+    if (!voice.current) return;
+    if (settings.userVoiceDefault) void loadRecordings().then((m) => { if (voice.current) voice.current.recordings = m; }).catch(() => {});
+    else voice.current.recordings = new Map();
+  }, [settings.userVoiceDefault]);
   // Trânsito parado à frente: avisa e oferece desvio curto de retomada.
   const [detourDismissed, setDetourDismissed] = useState("");
   const [backInfo, setBackInfo] = useState<{ arrow: string; dist: number } | null>(null);
