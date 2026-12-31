@@ -18,6 +18,12 @@ services:
         sync: false
       - key: GEOAPIFY_API_KEY
         sync: false
+      - key: AI_BASE_URL
+        value: https://api.meta.ai/v1
+      - key: AI_MODEL
+        value: meta/muse-spark-1.3
+      - key: AI_API_KEY
+        sync: false
       - key: DATABASE_URL
         fromDatabase:
           name: nexus-gps-db
