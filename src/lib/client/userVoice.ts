@@ -20,6 +20,11 @@ export const VOICE_PHRASES = [
   { id: "online", label: "Internet de volta", match: /internet de volta/i },
   { id: "fora-rota", label: "Volte para o caminho destacado", match: /volte para|fora da rota/i },
   { id: "iniciando", label: "Iniciando a navegação, boa viagem", match: /iniciando|boa viagem|vamos/i },
+  { id: "dist-100", label: "Em cem metros", match: /cem metros|100 metros/i },
+  { id: "dist-200", label: "Em duzentos metros", match: /duzentos metros|200 metros/i },
+  { id: "dist-300", label: "Em trezentos metros", match: /trezentos metros|300 metros/i },
+  { id: "dist-500", label: "Em quinhentos metros", match: /quinhentos metros|500 metros/i },
+  { id: "dist-1000", label: "Em um quilômetro", match: /um quilômetro|1 quilômetro|mil metros/i },
 ] as const;
 
 const DB = "nexus-user-voice";
@@ -59,14 +64,18 @@ export async function loadRecordings(): Promise<Map<string, string>> {
   return map;
 }
 
-/** Toca a frase gravada que combina com o texto; retorna true se tocou. */
+/** Toca distância + aviso gravados em sequência; retorna true se tocou. */
 export function playUserVoice(text: string, recordings: Map<string, string>): boolean {
-  for (const phrase of VOICE_PHRASES) {
-    const url = recordings.get(phrase.id);
-    if (url && phrase.match.test(text)) {
-      void new Audio(url).play().catch(() => {});
-      return true;
-    }
-  }
-  return false;
+  const dist = VOICE_PHRASES.find((p) => p.id.startsWith("dist-") && recordings.has(p.id) && p.match.test(text));
+  const main = VOICE_PHRASES.find((p) => !p.id.startsWith("dist-") && recordings.has(p.id) && p.match.test(text));
+  if (!main && !dist) return false;
+  const queue = [dist, main].filter(Boolean) as (typeof VOICE_PHRASES)[number][];
+  const playNext = (i: number) => {
+    if (i >= queue.length) return;
+    const audio = new Audio(recordings.get(queue[i].id));
+    audio.onended = () => playNext(i + 1);
+    void audio.play().catch(() => playNext(i + 1));
+  };
+  playNext(0);
+  return true;
 }
