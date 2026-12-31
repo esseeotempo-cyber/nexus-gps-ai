@@ -13,7 +13,7 @@ import { encodePolyline, Path } from "@/lib/geo";
 import { fmtDistance, fmtDuration, fmtTime, INCIDENT_LABELS } from "@/lib/format";
 import { buildFusionSources } from "./FusionBadge";
 import { collectRadarAlertEvents } from "@/lib/client/radarAlerts";
-import { clearSavedRoute, downloadRouteTiles, loadSavedRoute, saveRouteOffline, type SavedRoute } from "@/lib/client/savedRoute";
+import { clearSavedRoute, deleteSavedRouteFromList, downloadRouteTiles, loadSavedRoute, loadSavedRoutes, saveRouteOffline, saveRouteToList, type SavedRoute, type SavedRouteEntry } from "@/lib/client/savedRoute";
 import GpsStatus from "./GpsStatus";
 import { roadName } from "@/lib/guidance";
 import { DEFAULT_SETTINGS, normalizeSettings, PROFILES, VIEW_MODES, type Settings, type ViewMode } from "@/lib/settings";
@@ -105,6 +105,7 @@ export default function Navigator({
   const [shareToken, setShareToken] = useState<string | null>(null);
   const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
   const [savedRoute, setSavedRoute] = useState<SavedRoute | null>(null);
+  const [savedRoutes, setSavedRoutes] = useState<SavedRouteEntry[]>([]);
   const [resumeDismissed, setResumeDismissed] = useState(false);
   const [savingRoute, setSavingRoute] = useState(false);
   // Navegação sem rota (modo livre): segue o GPS sem destino.
@@ -167,6 +168,9 @@ export default function Navigator({
     let alive = true;
     void loadSavedRoute().then((saved) => {
       if (alive && saved) setSavedRoute(saved);
+    });
+    void loadSavedRoutes().then((list) => {
+      if (alive) setSavedRoutes(list);
     });
     return () => {
       alive = false;
@@ -406,6 +410,8 @@ export default function Navigator({
     );
   }, [notify]);
 
+  const savedRoutesRef = useRef<SavedRouteEntry[]>([]);
+  useEffect(() => { savedRoutesRef.current = savedRoutes; }, [savedRoutes]);
   const planPointsRef = useRef<PlaceHit[] | null>(null);
   useEffect(() => { planPointsRef.current = planPoints; }, [planPoints]);
   const pickPoint = useCallback(async (p: LngLat) => {
@@ -485,6 +491,7 @@ export default function Navigator({
         };
         await saveRouteOffline(saved);
         setSavedRoute(saved);
+        setSavedRoutes(await saveRouteToList(saved).catch(() => savedRoutesRef.current));
         setResumeDismissed(false);
         if (!opts?.quiet) notify("Rota salva no celular — dá para navegar sem internet.");
         if (navigator.onLine) {
@@ -660,6 +667,24 @@ export default function Navigator({
   );
 
   /** Retoma a rota salva no aparelho, sem nenhuma chamada de rede. */
+  const resumeEntry = useCallback((entry: SavedRoute) => {
+    skipFetch.current = true;
+    request.current++;
+    setOrigin(entry.origin);
+    setDestination(entry.destination);
+    setStops(entry.stops);
+    setSettings((s) => ({ ...s, ...entry.settings }));
+    setResult({ routes: [entry.route], traffic: { live: false, sources: [], failed: [] }, warnings: [] });
+    setActiveId(entry.route.id);
+    setSpeedCameras(entry.speedCameras);
+    setPois([]);
+    setPoiCategory(null);
+    setCopilot(false);
+    launch(entry.route, "gps");
+    voice.current?.say(`Navegando pela rota salva para ${entry.destination.name}.`);
+    acquireWakeLock();
+    if (!navigator.onLine) notify("Sem internet — navegando pela rota salva no celular.");
+  }, [launch, acquireWakeLock, notify]);
   const resumeSavedRoute = useCallback(() => {
     if (!savedRoute) return;
     skipFetch.current = true;
@@ -1660,6 +1685,9 @@ export default function Navigator({
         onExportGpx={exportLastGpx}
         onEnableCompass={enableCompass}
         onPois={loadPois}
+        savedRoutes={savedRoutes}
+        onResumeSaved={resumeEntry}
+        onDeleteSaved={(id) => void deleteSavedRouteFromList(id).then(setSavedRoutes)}
         onAddPoi={pickPoi}
       />
       </>

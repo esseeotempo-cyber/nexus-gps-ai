@@ -9,6 +9,7 @@ import type { LngLat, PlaceHit, Poi, PoiCategory, RoutesResponse } from "@/lib/t
 import type { TrailStats, TrailWaypoint, TrackSummary, LoggerProfileName } from "@/lib/trailmate";
 import PlaceSearch from "./PlaceSearch";
 import { getOdometerKm, setOdometerKm } from "@/lib/client/odometer";
+import type { SavedRouteEntry } from "@/lib/client/savedRoute";
 
 export type SavedPlace = { id: string; name: string; category: string; address: string; lat: number; lng: number };
 
@@ -47,6 +48,9 @@ export default function RoutePlanner({
   onRetry,
   onPois,
   onAddPoi,
+  savedRoutes,
+  onResumeSaved,
+  onDeleteSaved,
   navigating,
   trailRecording,
   trailProfile,
@@ -91,6 +95,9 @@ export default function RoutePlanner({
   onRetry: () => void;
   onPois: (c: PoiCategory | null) => void;
   onAddPoi: (p: Poi) => void;
+  savedRoutes: SavedRouteEntry[];
+  onResumeSaved: (entry: SavedRouteEntry) => void;
+  onDeleteSaved: (id: string) => void;
   navigating: boolean;
   trailRecording: boolean;
   trailProfile: LoggerProfileName;
@@ -255,6 +262,24 @@ export default function RoutePlanner({
                         </span>
                         <span className="shrink-0 text-sm text-muted">{PLACE_CATEGORIES[p.category]}</span>
                       </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {savedRoutes.length > 0 && (
+              <section aria-label="Rotas salvas">
+                <h2 className="mb-1 text-base font-bold">Rotas salvas — navegar sem internet</h2>
+                <p className="mb-2 text-sm text-muted">Rotas dos pontos que você salvou no celular, com o mapa do caminho.</p>
+                <ul className="space-y-1.5">
+                  {savedRoutes.map((entry) => (
+                    <li key={entry.id} className="flex items-center gap-2 rounded-2xl border border-edge px-3 py-2">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">{entry.name}</span>
+                        <span className="block text-xs text-muted">{entry.stops.length ? `${entry.stops.length + 2} pontos · ` : ""}salva em {new Date(entry.savedAt).toLocaleDateString("pt-BR")}</span>
+                      </span>
+                      <button type="button" onClick={() => onResumeSaved(entry)} className="btn-quiet min-h-9 shrink-0 px-3 text-sm font-bold">Navegar</button>
+                      <button type="button" aria-label={`Apagar rota ${entry.name}`} onClick={() => onDeleteSaved(entry.id)} className="shrink-0 px-1 text-muted">×</button>
                     </li>
                   ))}
                 </ul>

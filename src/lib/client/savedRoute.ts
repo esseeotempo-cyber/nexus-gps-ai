@@ -204,3 +204,32 @@ export async function downloadRouteTiles(
   await Promise.all(workers);
   return { total: urls.length, downloaded: done - failed, failed };
 }
+
+/* ----------------------- Lista de rotas salvas ----------------------- */
+
+export type SavedRouteEntry = SavedRoute & { id: string; name: string };
+const LIST_KEY = "list";
+
+export async function loadSavedRoutes(): Promise<SavedRouteEntry[]> {
+  try {
+    const value = await tx<SavedRouteEntry[] | undefined>("readonly", (store) => store.get(LIST_KEY));
+    return Array.isArray(value) ? value.filter((r) => r?.route?.coords?.length) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveRouteToList(saved: SavedRoute): Promise<SavedRouteEntry[]> {
+  const list = await loadSavedRoutes();
+  const name = `${saved.origin.name} → ${saved.destination.name}`;
+  const entry: SavedRouteEntry = { ...saved, id: `rota-${Date.now()}`, name };
+  const next = [entry, ...list.filter((r) => r.name !== name)].slice(0, 20);
+  await tx("readwrite", (store) => store.put(next, LIST_KEY));
+  return next;
+}
+
+export async function deleteSavedRouteFromList(id: string): Promise<SavedRouteEntry[]> {
+  const next = (await loadSavedRoutes()).filter((r) => r.id !== id);
+  await tx("readwrite", (store) => store.put(next, LIST_KEY));
+  return next;
+}
