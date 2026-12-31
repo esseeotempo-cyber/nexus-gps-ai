@@ -267,9 +267,14 @@ export default function Navigator({
   }, [navigating, nav, route, liveIncidents]);
   useEffect(() => engine.current?.setSpeedCorrection(settings.speedCorrectionKmh), [settings.speedCorrectionKmh, routeKey]);
   useEffect(() => {
-    if (!voice.current) return;
-    if (settings.userVoiceDefault) void loadRecordings().then((m) => { if (voice.current) voice.current.recordings = m; }).catch(() => {});
-    else voice.current.recordings = new Map();
+    const reload = () => {
+      if (!voice.current) return;
+      if (settings.userVoiceDefault) void loadRecordings().then((m) => { if (voice.current) voice.current.recordings = m; }).catch(() => {});
+      else voice.current.recordings = new Map();
+    };
+    reload();
+    window.addEventListener("nexus-voice-updated", reload);
+    return () => window.removeEventListener("nexus-voice-updated", reload);
   }, [settings.userVoiceDefault]);
   // Trânsito parado à frente: avisa e oferece desvio curto de retomada.
   const [detourDismissed, setDetourDismissed] = useState("");
