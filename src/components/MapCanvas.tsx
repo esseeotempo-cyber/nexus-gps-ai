@@ -267,6 +267,7 @@ function MapCanvas(props: Props) {
       if (latest.current.planPoints && !latest.current.navigating) latest.current.onPickPoint([e.lngLat.lng, e.lngLat.lat]);
     });
     m.on("click", "alts-line", (e) => {
+      if (latest.current.planPoints) return; // ligando pontos: toque é ponto, não troca de rota
       const id = e.features?.[0]?.properties?.id as string | undefined;
       if (id) latest.current.onPickRoute(id);
     });
