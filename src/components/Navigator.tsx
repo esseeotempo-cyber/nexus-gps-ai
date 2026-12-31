@@ -263,7 +263,23 @@ export default function Navigator({
     return () => clearTimeout(t);
   }, [navigating, nav, route, liveIncidents]);
   useEffect(() => engine.current?.setSpeedCorrection(settings.speedCorrectionKmh), [settings.speedCorrectionKmh, routeKey]);
-
+  // Trânsito parado à frente: avisa e oferece desvio curto de retomada.
+  const [detourDismissed, setDetourDismissed] = useState("");
+  const detourSeen = useRef(new Set<string>());
+  useEffect(() => { detourSeen.current.clear(); }, [routeKey]);
+  const stoppedAhead = navigating && nav
+    ? [...(route?.incidents ?? []), ...(liveIncidents ?? [])]
+        .filter((i) => (i.type === "congestionamento" || i.type === "interdicao") && (i.severity >= 2 || i.delayS > 180) && i.at !== undefined && i.at - nav.at > 200 && i.at - nav.at < 2500)
+        .sort((a, b) => (a.at ?? 0) - (b.at ?? 0))[0]
+    : undefined;
+  const detour = stoppedAhead && stoppedAhead.id !== detourDismissed && nav
+    ? { id: stoppedAhead.id, at: stoppedAhead.at ?? nav.at, dist: Math.round((stoppedAhead.at ?? nav.at) - nav.at) }
+    : null;
+  useEffect(() => {
+    if (!stoppedAhead || !nav || detourSeen.current.has(stoppedAhead.id)) return;
+    detourSeen.current.add(stoppedAhead.id);
+    voice.current?.say(`Atenção, trânsito parado a ${Math.round((stoppedAhead.at ?? nav.at) - nav.at)} metros. Posso desviar por um trajeto curto e retomar a rota depois do congestionamento.`, "guide");
+  }, [stoppedAhead, nav]);
   const update = useCallback(
     (patch: Partial<Settings>) => {
       setSettings((s) => {
@@ -685,6 +701,44 @@ export default function Navigator({
     acquireWakeLock();
     if (!navigator.onLine) notify("Sem internet — navegando pela rota salva no celular.");
   }, [launch, acquireWakeLock, notify]);
+  const applyDetour = useCallback(async () => {
+    if (!detour || !route || !destination) return;
+    const pose = engine.current?.pose;
+    if (!pose) return;
+    // Ponto de retomada: 1,5 km depois do trânsito parado, na rota original.
+    const target = detour.at + 1500;
+    let acc = 0;
+    let rejoin: [number, number] = route.coords[route.coords.length - 1];
+    for (let i = 1; i < route.coords.length; i++) {
+      const [x1, y1] = route.coords[i - 1];
+      const [x2, y2] = route.coords[i];
+      acc += Math.hypot((x2 - x1) * 111320 * Math.cos((y1 * Math.PI) / 180), (y2 - y1) * 110540);
+      if (acc >= target) { rejoin = route.coords[i]; break; }
+    }
+    try {
+      notify("Calculando desvio curto para contornar o trânsito parado…");
+      const data = await api<RoutesResponse>("/api/routes", {
+        body: {
+          points: [[pose.lng, pose.lat], rejoin, [destination.lng, destination.lat]],
+          avoidTolls: settings.avoidTolls,
+          avoidHighways: settings.avoidHighways,
+          profile: settings.profile,
+        },
+      });
+      const best = data.routes[0];
+      if (!best) throw new Error("sem desvio");
+      skipFetch.current = true;
+      setResult(data);
+      setActiveId(best.id);
+      setDetourDismissed(detour.id);
+      launch(best, "gps");
+      voice.current?.say("Desvio aplicado. Contornando o trânsito parado e retomando a rota em seguida.", "guide");
+      notify("Desvio aplicado — retomando a rota depois do congestionamento.");
+    } catch {
+      notify("Não consegui calcular o desvio agora. Seguindo pela rota atual.");
+    }
+  }, [detour, route, destination, settings, launch, notify]);
+
   const resumeSavedRoute = useCallback(() => {
     if (!savedRoute) return;
     skipFetch.current = true;
@@ -1284,6 +1338,15 @@ export default function Navigator({
           />
           {driver && <DriverView engine={engine} nav={navRef} routeKey={routeKey} camera={camera} />}
           {navigating && nav && <CurveHelp nav={nav} route={effectiveRoute ?? route} />}
+          {detour && navigating && (
+            <div role="alert" className="absolute top-16 left-1/2 z-30 w-[min(22rem,calc(100%-2rem))] -translate-x-1/2 rounded-2xl bg-amber-500/95 px-4 py-2.5 text-center shadow-lg">
+              <p className="text-sm font-extrabold text-amber-950">🚗 Trânsito parado a {detour.dist} m</p>
+              <div className="mt-1.5 flex justify-center gap-2">
+                <button type="button" onClick={() => void applyDetour()} className="rounded-full bg-amber-950 px-4 py-1.5 text-sm font-extrabold text-white">Desviar e retomar</button>
+                <button type="button" onClick={() => setDetourDismissed(detour.id)} className="rounded-full bg-white/70 px-3 py-1.5 text-sm font-bold text-amber-950">Seguir assim</button>
+              </div>
+            </div>
+          )}
           {riskAlert && (
             <p role="alert" className="absolute top-3 left-1/2 z-30 w-[min(22rem,calc(100%-2rem))] -translate-x-1/2 rounded-2xl bg-red-600/95 px-4 py-2.5 text-center text-sm font-extrabold text-white shadow-lg">
               {riskAlert}
