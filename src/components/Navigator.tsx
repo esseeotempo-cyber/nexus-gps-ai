@@ -269,6 +269,7 @@ export default function Navigator({
   useEffect(() => {
     const reload = () => {
       if (!voice.current) return;
+      voice.current.userVoiceOnly = settings.userVoiceDefault;
       if (settings.userVoiceDefault) void loadRecordings().then((m) => { if (voice.current) voice.current.recordings = m; }).catch(() => {});
       else voice.current.recordings = new Map();
     };

@@ -594,6 +594,7 @@ export class NavEngine {
 export class Voice {
   enabled = true;
   recordings = new Map<string, string>();
+  userVoiceOnly = false;
   private voice: SpeechSynthesisVoice | null = null;
   private selectedName = "";
   constructor() {
@@ -626,7 +627,11 @@ export class Voice {
   }
   say(text: string, priority: "guide" | "info" = "guide") {
     if (!this.enabled) return;
-    // Voz do usuário gravada tem preferência nas frases principais.
+    // Voz do usuário predominante: com Minha voz escolhida, a narradora não fala.
+    if (this.userVoiceOnly) {
+      playUserVoice(text, this.recordings);
+      return;
+    }
     if (this.recordings.size && playUserVoice(text, this.recordings)) return;
     if (!this.supported) return;
     // info entra na fila depois da fala atual (não é descartado: alerta de radar).
