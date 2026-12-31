@@ -313,6 +313,7 @@ function MapCanvas(props: Props) {
         }
         return;
       }
+      if (!follow) lastCam = { lng: 0, lat: 0, bearing: -999, zoom: -1 }; // recentralizar sempre volta
       if (!navigating || !e || hidden || !ready.current) return;
       const { lng, lat, heading, speed, at } = e.pose;
       vehicle.current?.setLngLat([lng, lat]).setRotation(heading);
