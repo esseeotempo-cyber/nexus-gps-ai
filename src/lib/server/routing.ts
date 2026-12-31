@@ -202,7 +202,8 @@ async function valhalla(req: RouteRequest): Promise<Draft[]> {
       alternates: req.points.length === 2 ? 2 : 0,
       units: "kilometers",
       turn_lanes: true,
-      costing_options: { auto: { use_tolls: req.avoidTolls ? 0 : 0.5, use_highways: req.avoidHighways ? 0 : 0.8 } },
+      // Priorizar BRs/rodovias federais: use_highways no máximo (salvo evitar rodovia).
+      costing_options: { auto: { use_tolls: req.avoidTolls ? 0 : 0.7, use_highways: req.avoidHighways ? 0 : 1, use_primary: 1 } },
     },
   });
   const trips = [data.trip, ...(data.alternates ?? []).map((a) => a.trip)].filter((t): t is ValhallaTrip => Boolean(t));

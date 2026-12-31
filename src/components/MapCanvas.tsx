@@ -152,6 +152,40 @@ function addOverlays(m: MapLibre) {
   }, "buildings");
   add("nav-active-case", "nav-active", "#0b3d91", 16, 0.98);
   add("nav-active-line", "nav-active", "#1d6ff2", 9.5, 0.98);
+  // Flechas luminosas no trajeto: guiam o olhar sem cobrir a navegação.
+  if (!m.hasImage("glow-arrow")) {
+    const c = document.createElement("canvas");
+    c.width = 48; c.height = 48;
+    const g = c.getContext("2d");
+    if (g) {
+      g.shadowColor = "#67e8f9";
+      g.shadowBlur = 12;
+      g.beginPath();
+      g.moveTo(38, 24); g.lineTo(14, 8); g.lineTo(20, 24); g.lineTo(14, 40);
+      g.closePath();
+      g.fillStyle = "#ecfeff";
+      g.fill();
+      g.strokeStyle = "#0891b2";
+      g.lineWidth = 3;
+      g.stroke();
+      m.addImage("glow-arrow", g.getImageData(0, 0, 48, 48), { pixelRatio: 2 });
+    }
+  }
+  m.addLayer({
+    id: "glow-arrows",
+    type: "symbol",
+    source: "nav-active",
+    layout: {
+      "symbol-placement": "line",
+      "symbol-spacing": 110,
+      "icon-image": "glow-arrow",
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 14, 0.55, 18, 0.95],
+      "icon-rotation-alignment": "map",
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
+    paint: { "icon-opacity": 0.9 },
+  });
 }
 
 function tileX(lng: number, zoom: number) {

@@ -48,6 +48,7 @@ export default function RoutePlanner({
   onRetry,
   onPois,
   onAddPoi,
+  onCitiesRoute,
   savedRoutes,
   onResumeSaved,
   onDeleteSaved,
@@ -95,6 +96,7 @@ export default function RoutePlanner({
   onRetry: () => void;
   onPois: (c: PoiCategory | null) => void;
   onAddPoi: (p: Poi) => void;
+  onCitiesRoute: (names: string[], save: boolean) => void;
   savedRoutes: SavedRouteEntry[];
   onResumeSaved: (entry: SavedRouteEntry) => void;
   onDeleteSaved: (id: string) => void;
@@ -267,6 +269,7 @@ export default function RoutePlanner({
                 </ul>
               </section>
             )}
+            <CitiesRoute onCitiesRoute={onCitiesRoute} />
             {savedRoutes.length > 0 && (
               <section aria-label="Rotas salvas">
                 <h2 className="mb-1 text-base font-bold">Rotas salvas — navegar sem internet</h2>
@@ -598,6 +601,37 @@ function CalibrationSettings({ settings, onSettings }: { settings: Settings; onS
           </button>
         </span>
       </div>
+    </section>
+  );
+}
+
+/** Rota pelos nomes das cidades que o usuário quer passar, com opção de salvar. */
+function CitiesRoute({ onCitiesRoute }: { onCitiesRoute: (names: string[], save: boolean) => void }) {
+  const [text, setText] = useState("");
+  const [save, setSave] = useState(true);
+  const names = text.split(/[,;\n]/).map((n) => n.trim()).filter(Boolean);
+  return (
+    <section aria-label="Rota por cidades">
+      <h2 className="mb-1 text-base font-bold">Rota por cidades</h2>
+      <p className="mb-2 text-sm text-muted">Escreva as cidades na ordem que quer passar, separadas por vírgula. Ex.: Criciúma, Tubarão, Florianópolis</p>
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Cidade de saída, cidades do caminho, destino"
+        className="w-full rounded-2xl border border-edge bg-transparent px-3 py-2.5 text-sm"
+      />
+      <label className="mt-2 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} />
+        Salvar para navegar sem internet
+      </label>
+      <button
+        type="button"
+        disabled={names.length < 2}
+        onClick={() => onCitiesRoute(names, save)}
+        className="mt-2 w-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-2.5 text-sm font-extrabold text-[#06223d] disabled:opacity-40"
+      >
+        Gerar rota pelas cidades{save ? " e salvar" : ""}
+      </button>
     </section>
   );
 }
