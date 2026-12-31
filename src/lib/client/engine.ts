@@ -624,8 +624,8 @@ export class Voice {
   }
   say(text: string, priority: "guide" | "info" = "guide") {
     if (!this.enabled || !this.supported) return;
-    if (priority === "info" && speechSynthesis.speaking) return;
-    speechSynthesis.cancel();
+    // info entra na fila depois da fala atual (não é descartado: alerta de radar).
+    if (priority === "guide") speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "pt-BR";
     if (this.voice) u.voice = this.voice;
