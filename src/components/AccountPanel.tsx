@@ -233,6 +233,8 @@ export default function AccountPanel({
             onClick={() =>
               run(async () => {
                 await api("/api/auth/logout", { method: "POST" });
+                // Recarrega tudo para limpar estado da conta encerrada.
+                // eslint-disable-next-line @next/next/no-location-assign-relative-destination
                 window.location.assign("/");
               })
             }
@@ -255,7 +257,9 @@ export default function AccountPanel({
                 onClick={() =>
                   run(async () => {
                     await api("/api/me", { method: "DELETE" });
-                    window.location.assign("/");
+                    // Recarrega tudo para limpar estado da conta encerrada.
+                // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+                window.location.assign("/");
                   })
                 }
               >

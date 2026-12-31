@@ -579,10 +579,11 @@ function MapCanvas(props: Props) {
   }, [props.planPoints, loaded, styleEpoch]);
 
   // Veículo.
+  const freeActive = Boolean(props.freePos);
   useEffect(() => {
     const m = map.current;
-    if (!m || (!navigating && !props.freePos)) return;
-    const pose = props.engine.current?.pose ?? props.freePos;
+    if (!m || (!navigating && !freeActive)) return;
+    const pose = props.engine.current?.pose ?? latest.current.freePos;
     const mk = new maplibregl.Marker({ element: vehicleElement(), pitchAlignment: "map", rotationAlignment: "map" })
       .setLngLat(pose ? [pose.lng, pose.lat] : latest.current.origin)
       .addTo(m);
@@ -592,7 +593,7 @@ function MapCanvas(props: Props) {
       vehicle.current = null;
       m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     };
-  }, [navigating, props.engine, created, Boolean(props.freePos)]);
+  }, [navigating, props.engine, created, freeActive]);
 
   useEffect(() => {
     if (!hidden) map.current?.resize();

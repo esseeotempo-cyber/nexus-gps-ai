@@ -1126,7 +1126,7 @@ export default function Navigator({
         }
       }
     },
-    [active, start, result, settings, remainingPoints, launch, addStop, end, clear, origin, destination, stops, update, notify, toggleTrailRecording, enableCompass, saveCurrentRoute, route],
+    [active, start, result, settings, remainingPoints, launch, addStop, end, clear, origin, destination, stops, update, notify, toggleTrailRecording, enableCompass, saveCurrentRoute, route, startFreeDrive, stopFreeDrive],
   );
 
   const onAction = useCallback(
