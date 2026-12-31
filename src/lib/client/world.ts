@@ -167,7 +167,7 @@ export type WorldFrame = {
 export class DriverWorld {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(64, 1, 0.3, 3000);
+  private camera = new THREE.PerspectiveCamera(64, 1, 0.3, 1150); // só o que se vê: além da névoa não desenha
   private surface = new THREE.Group();
   private underground = new THREE.Group();
   private dynamic = new THREE.Group();
@@ -221,7 +221,7 @@ export class DriverWorld {
     const lat0 = route.coords[0]?.[1] ?? 0;
     this.kx = Math.max(1, 111320 * Math.cos((lat0 * Math.PI) / 180));
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.3)); // fluidez > nitidez extrema
     // Sombras suaves limitadas às extrusões e ao solo para conter o custo no Android.
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1225,11 +1225,32 @@ export class DriverWorld {
     const wz = c.z + this.origin[1];
 
     // Origem flutuante: o carro fica em (0, y, 0) e o mundo se move.
+    // Esquema de visão (frustum + distância): bloco fora do campo de visão
+    // ou além da névoa nem entra no desenho; detalhe pequeno (árvore, poste,
+    // nome de rua) só aparece perto. É o que deixa o 3D fluido no celular.
+    const viewHeading = (pose.heading * Math.PI) / 180 + this.yaw;
+    const fwdX = Math.sin(viewHeading);
+    const fwdZ = -Math.cos(viewHeading);
+    const tileSize = (360 / 2 ** Z) * this.kx;
     for (const tile of this.tiles.values()) {
       tile.group.position.set(tile.ox - wx, 0, tile.oz - wz);
+      // Ponto do bloco mais perto do carro e cantos para o teste de visão.
+      const nearX = Math.max(tile.ox, Math.min(wx, tile.ox + tileSize)) - wx;
+      const nearZ = Math.max(tile.oz, Math.min(wz, tile.oz + tileSize)) - wz;
+      const nearDist = Math.hypot(nearX, nearZ);
+      let anyAhead = false;
+      for (const [cx, cz] of [[tile.ox, tile.oz], [tile.ox + tileSize, tile.oz], [tile.ox, tile.oz + tileSize], [tile.ox + tileSize, tile.oz + tileSize]] as const) {
+        if ((cx - wx) * fwdX + (cz - wz) * fwdZ > -60) { anyAhead = true; break; }
+      }
+      tile.group.visible = anyAhead && nearDist < 950;
+      if (!tile.group.visible) continue;
+      const detail = nearDist < 430;
+      for (const child of tile.group.children) {
+        if (child instanceof THREE.InstancedMesh) child.visible = detail;
+      }
       for (const l of tile.labels) {
         const d = Math.hypot(l.position.x + tile.ox - wx, l.position.z + tile.oz - wz);
-        l.visible = d < 190 && d > 26;
+        l.visible = detail && d < 190 && d > 26;
         if (l.visible) {
           const k = Math.max(1.5, Math.min(d * 0.015, 4.5));
           l.scale.set(k * (l.userData.ratio as number), k, 1);

@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import type { NavEngine } from "@/lib/client/engine";
 import { DriverWorld, type Camera } from "@/lib/client/world";
 import type { NavState } from "@/lib/client/engine";
 
-export default function DriverView({
+function DriverView({
   engine,
   routeKey,
   nav,
@@ -84,3 +84,5 @@ export default function DriverView({
     </div>
   );
 }
+
+export default memo(DriverView);

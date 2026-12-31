@@ -1,7 +1,7 @@
 "use client";
 
 import maplibregl, { type GeoJSONSource, type Map as MapLibre, type Marker } from "maplibre-gl";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import type { NavEngine } from "@/lib/client/engine";
 import { localMapStyle, mapStyle } from "@/lib/client/mapStyle";
 import { chooseLocalMap, loadLocalMap, type LocalMap } from "@/lib/client/offlineMapTiles";
@@ -152,7 +152,7 @@ function tileY(lat: number, zoom: number) {
   return Math.floor(((1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2) * 2 ** zoom);
 }
 
-export default function MapCanvas(props: Props) {
+function MapCanvas(props: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const ready = useRef(false);
@@ -280,12 +280,15 @@ export default function MapCanvas(props: Props) {
     m.on("touchend", cancel);
     m.on("touchmove", cancel);
 
-    const sizes = new ResizeObserver(() => m.resize());
+    const sizes = new ResizeObserver(() => { cachedH = container.clientHeight; m.resize(); });
     sizes.observe(container);
 
     let frame = 0;
     let lastTrim = 0;
+    let lastTrimAt = -1;
     let last = performance.now();
+    let cachedH = container.clientHeight;
+    let lastCam = { lng: 0, lat: 0, bearing: -999, zoom: -1 };
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
       const dt = Math.min(0.5, (now - last) / 1000);
@@ -295,14 +298,18 @@ export default function MapCanvas(props: Props) {
       if (freePos && !hidden && ready.current) {
         vehicle.current?.setLngLat([freePos.lng, freePos.lat]).setRotation(freePos.heading);
         if (follow) {
-          const h = m.getContainer().clientHeight;
-          m.jumpTo({
-            center: [freePos.lng, freePos.lat],
-            bearing: freePos.heading,
-            pitch: view === "aerial" ? 58 : 0,
-            zoom: (view === "aerial" ? 18 : 17.2) - Math.min(1.25, freePos.speedKmh / 3.6 / 24),
-            padding: { top: h * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
-          });
+          const zoom = (view === "aerial" ? 18 : 17.2) - Math.min(1.25, freePos.speedKmh / 3.6 / 24);
+          const moved = Math.abs(freePos.lng - lastCam.lng) + Math.abs(freePos.lat - lastCam.lat);
+          if (moved > 1e-7 || Math.abs(freePos.heading - lastCam.bearing) > 0.05 || Math.abs(zoom - lastCam.zoom) > 0.01) {
+            lastCam = { lng: freePos.lng, lat: freePos.lat, bearing: freePos.heading, zoom };
+            m.jumpTo({
+              center: [freePos.lng, freePos.lat],
+              bearing: freePos.heading,
+              pitch: view === "aerial" ? 58 : 0,
+              zoom,
+              padding: { top: cachedH * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
+            });
+          }
         }
         return;
       }
@@ -310,19 +317,27 @@ export default function MapCanvas(props: Props) {
       const { lng, lat, heading, speed, at } = e.pose;
       vehicle.current?.setLngLat([lng, lat]).setRotation(heading);
       if (follow) {
-        const zoom = (view === "aerial" ? 18 : 17.2) - Math.min(1.25, speed / 24);
-        const h = m.getContainer().clientHeight;
-        m.jumpTo({
-          center: [lng, lat],
-          bearing: heading,
-          pitch: view === "aerial" ? 58 : 0,
-          // Longe do alvo (acabou de iniciar), vai direto; depois ajusta com suavidade.
-          zoom: Math.abs(zoom - m.getZoom()) > 2 ? zoom : m.getZoom() + (zoom - m.getZoom()) * (1 - Math.exp(-dt * 2)),
-          padding: { top: h * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
-        });
+        const zoomTarget = (view === "aerial" ? 18 : 17.2) - Math.min(1.25, speed / 24);
+        const zoom = Math.abs(zoomTarget - lastCam.zoom) > 2 || lastCam.zoom < 0
+          ? zoomTarget
+          : lastCam.zoom + (zoomTarget - lastCam.zoom) * (1 - Math.exp(-dt * 2.5));
+        const moved = Math.abs(lng - lastCam.lng) + Math.abs(lat - lastCam.lat);
+        // Parado ou quase: não redesenha o mapa inteiro à toa.
+        if (moved > 1e-7 || Math.abs(heading - lastCam.bearing) > 0.05 || Math.abs(zoom - lastCam.zoom) > 0.005) {
+          lastCam = { lng, lat, bearing: heading, zoom };
+          m.jumpTo({
+            center: [lng, lat],
+            bearing: heading,
+            pitch: view === "aerial" ? 58 : 0,
+            zoom,
+            padding: { top: cachedH * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
+          });
+        }
       }
-      if (now - lastTrim > 700) {
+      // Recortar a rota é caro (milhares de pontos): só a cada 1,5 s e 20 m andados.
+      if (now - lastTrim > 1500 && Math.abs(at - lastTrimAt) > 20) {
         lastTrim = now;
+        lastTrimAt = at;
         (m.getSource("nav-active") as GeoJSONSource | undefined)?.setData(line(e.path.slice(at, e.path.length), "nav-active"));
       }
     };
@@ -629,3 +644,6 @@ export default function MapCanvas(props: Props) {
     </div>
   );
 }
+
+// Memo: o HUD atualiza várias vezes por segundo; o mapa não precisa re-renderizar junto.
+export default memo(MapCanvas);

@@ -499,7 +499,7 @@ export class NavEngine {
           if (!ext.stale) {
             const goal = this.fixAt + ext.speed * Math.min(2.5, (now - this.lastFix) / 1000);
             // Smooth chase, not instant
-            this.at += (goal - this.at) * Math.min(1, dt * 3.5);
+            this.at += (goal - this.at) * Math.min(1, dt * 6); // perseguição firme: sem sensação de atraso
           } else {
             this.at += (this.fixAt - this.at) * Math.min(1, dt * 1.2);
           }
@@ -541,9 +541,9 @@ export class NavEngine {
       lat,
       at: this.at,
       speed: this.speed,
-      heading: (this.pose.heading + turn * Math.min(1, dt * 3.5 * Math.max(1, this.rate * 0.6)) + 360) % 360,
+      heading: (this.pose.heading + turn * Math.min(1, dt * 5.5 * Math.max(1, this.rate * 0.6)) + 360) % 360,
     };
-    if (now - this.lastPublish > 180) this.publish();
+    if (now - this.lastPublish > 120) this.publish();
   }
 
   private publish() {
