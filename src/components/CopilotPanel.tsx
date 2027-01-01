@@ -149,7 +149,8 @@ export default function CopilotPanel({
     r.onresult = (e) => {
       const result = e.results[e.results.length - 1];
       setText(result[0].transcript);
-      if (result.isFinal) final = result[0].transcript;
+      // No Android o resultado às vezes termina sem marcar isFinal.
+      final = result[0].transcript;
     };
     r.onerror = (e) => {
       setVoiceError(e.error === "not-allowed" ? "Microfone bloqueado. Libere o acesso no navegador." : "Não consegui ouvir. Tente de novo.");
