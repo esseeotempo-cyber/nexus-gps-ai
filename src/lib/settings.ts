@@ -29,7 +29,7 @@ export const settingsSchema = z.object({
   /** Correção do velocímetro em km/h (pedida pelo Felipe: +30). Configurável. */
   speedCorrectionKmh: z.number().min(-30).max(60).default(35),
   /** Marca a calibração já ajustada (+30 -> +20 em 2026-12-30) para não reaplicar. */
-  speedCorrectionVersion: z.number().default(0),
+  speedCorrectionVersion: z.number().default(2),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const DEFAULT_SETTINGS: Settings = settingsSchema.parse({});
