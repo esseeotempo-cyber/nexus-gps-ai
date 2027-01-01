@@ -88,6 +88,9 @@ export class NavEngine {
   /** Depois de um recálculo, o primeiro fix fecha o trecho desde o motor anterior. */
   private gapPending = false;
   private fuser = new GpsFuser();
+  /** Fora da margem de snap, a pose mostra a posição real (não esconde desvio). */
+  private realPos: LngLat | null = null;
+  private realHeading: number | null = null;
   private watch: number | null = null;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private frame = 0;
@@ -391,9 +394,14 @@ export class NavEngine {
     this.fixAt = snap.at;
     this.lastPos = here;
 
-    // Snap-lock: when GPS is imprecise, stay on route geometry, not raw
-    // This is the key to "imprecise" fix: never show raw off-road jitter
-    if (snap.offset < 45) {
+    // Snap na rota só dentro da margem: perto da via, o marcador cola no
+    // traçado e some a tremida lateral do GPS. Fora da margem é desvio de
+    // verdade — a pose mostra a posição real, para o motorista ver que saiu
+    // (e o pedido de autorização de nova rota continuar fazendo sentido).
+    const SNAP_MARGIN_M = 40;
+    if (snap.offset <= SNAP_MARGIN_M) {
+      this.realPos = null;
+      this.realHeading = null;
       // Keep the vehicle marker attached to the route and suppress small GPS oscillations.
       // While driving, progress is nearly monotonic; allow only a tiny rollback for corrections.
       const candidate = snap.at;
@@ -407,6 +415,9 @@ export class NavEngine {
       } else {
         this.at = candidate;
       }
+    } else if (this.status === "active") {
+      this.realPos = here;
+      if (fused.heading !== null && fused.speed > 2) this.realHeading = fused.heading;
     }
 
     if (this.status === "waiting") {
@@ -493,14 +504,20 @@ export class NavEngine {
           }
         }
       } else {
-        // GPS mode: extrapolate between fixes using fuser
-        if (now - this.lastFix < 3500) {
+        // GPS mode: extrapolate between fixes using fuser.
+        // Fora da rota de verdade, não avança pelo traçado nem "chega".
+        if (this.realPos) {
+          // pose real atualizada a cada fix; nada a extrapolar na rota
+        } else if (now - this.lastFix < 3500) {
           const ext = this.fuser.extrapolate(now, this.path.headingAt(this.at, 8));
           // Dead reckon a bit
           if (!ext.stale) {
             const goal = this.fixAt + ext.speed * Math.min(2.5, (now - this.lastFix) / 1000);
-            // Smooth chase, not instant
-            this.at += (goal - this.at) * Math.min(1, dt * 6); // perseguição firme: sem sensação de atraso
+            // Avanço fluido: persegue a meta firme, mas com passo máximo
+            // fisicamente plausível — fix novo não faz o carro pular.
+            const maxStep = (Math.max(this.speed, ext.speed) * 1.6 + 3) * dt;
+            const want = (goal - this.at) * Math.min(1, dt * 6);
+            this.at += Math.max(-maxStep * 0.4, Math.min(maxStep, want));
           } else {
             this.at += (this.fixAt - this.at) * Math.min(1, dt * 1.2);
           }
@@ -527,15 +544,16 @@ export class NavEngine {
               lead: this.lead,
             });
       if (prompt) this.hooks.onPrompt(prompt);
-      if (this.path.length - this.at < (this.mode === "gps" ? 18 : 2)) {
+      if (!this.realPos && this.path.length - this.at < (this.mode === "gps" ? 18 : 2)) {
         this.status = "arrived";
         this.speed = 0;
         this.hooks.onPrompt({ text: "Você chegou ao seu destino.", stage: 0, priority: "guide" });
         this.publish();
       }
     }
-    const [lng, lat] = this.path.at(this.at);
-    const target = this.path.headingAt(this.at, 5);
+    const [routeLng, routeLat] = this.path.at(this.at);
+    const [lng, lat] = this.realPos ?? [routeLng, routeLat];
+    const target = this.realPos && this.realHeading !== null ? this.realHeading : this.path.headingAt(this.at, 5);
     const turn = angleDiff(this.pose.heading, target);
     this.pose = {
       lng,

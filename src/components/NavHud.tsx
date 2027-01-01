@@ -33,7 +33,7 @@ export function ManeuverCard({ nav, compact }: { nav: NavState; compact?: boolea
   return (
     <div className={`hud-sign overflow-hidden rounded-[3.5rem] text-white ${isCompact ? "max-w-[340px]" : ""}`}>
       <div className={`flex items-center gap-3.5 ${isCompact ? "px-4 py-3" : "px-5 pt-4 pb-3 max-sm:px-4"}`}>
-        <span className="grid size-14 shrink-0 place-items-center rounded-full bg-white text-emerald-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] ring-1 ring-white/35">
+        <span className={`grid size-14 shrink-0 place-items-center rounded-full bg-white text-emerald-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] ring-1 ring-white/35 ${nav.stage >= 1 ? "sign-nudge" : ""}`}>
           <ManeuverIcon kind={step.kind} dir={step.dir} exit={step.exit} className={`${isCompact ? "size-9" : "size-10"} shrink-0`} />
         </span>
         <div className="min-w-0">
@@ -105,7 +105,7 @@ export function RoadNotice({ nav, route }: { nav: NavState; route: RouteOption }
         ? "bg-amber text-night"
         : "bg-[#0b1e3a]/78 text-white";
   return (
-    <p role="status" className={`flex w-fit max-w-full items-center gap-2 rounded-full border border-white/25 px-3.5 py-2 text-xs leading-tight font-bold shadow-[0_10px_26px_rgba(2,12,32,0.35)] backdrop-blur-xl ${styles}`}>
+    <p role="status" className={`flex w-fit max-w-full items-center gap-2 rounded-full border border-white/25 px-3.5 py-2 text-xs leading-tight font-bold shadow-[0_10px_26px_rgba(2,12,32,0.35)] backdrop-blur-xl ${tone !== "info" ? "alert-pulse" : ""} ${styles}`}>
       <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
       {text}
     </p>
@@ -168,7 +168,7 @@ export function RadarNotice({ nav, cameras }: { nav: NavState; cameras: SpeedCam
     <p
       role="status"
       className={`flex w-fit items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-extrabold shadow-[0_12px_30px_rgba(2,12,32,0.4)] backdrop-blur-xl ${
-        near ? "border-amber-200/70 bg-gradient-to-r from-amber-400 to-orange-500 text-[#2b1600]" : "hud-glass text-white"
+        near ? "alert-pulse border-amber-200/70 bg-gradient-to-r from-amber-400 to-orange-500 text-[#2b1600]" : "hud-glass text-white"
       }`}
     >
       <Camera className={`size-4 ${near ? "" : "text-cyan-300"}`} aria-hidden />

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/lib/client/api";
 import { NavEngine, Voice, type Mode, type NavState } from "@/lib/client/engine";
+import { GpsFuser } from "@/lib/client/gpsFusion";
 import { addDriveMeters } from "@/lib/client/odometer";
 import { calibratedSpeedKmh } from "@/lib/client/speedCalibration";
 import type { Camera as CameraMode } from "@/lib/client/world";
@@ -111,7 +112,7 @@ export default function Navigator({
   const [resumeDismissed, setResumeDismissed] = useState(false);
   const [savingRoute, setSavingRoute] = useState(false);
   // Navegação sem rota (modo livre): segue o GPS sem destino.
-  const [freePos, setFreePos] = useState<{ lng: number; lat: number; heading: number; speedKmh: number } | null>(null);
+  const [freePos, setFreePos] = useState<{ lng: number; lat: number; heading: number; speedKmh: number; accuracy?: number } | null>(null);
   // Planejar ligando pontos no mapa: null = desligado; lista = pontos tocados.
   const [planPoints, setPlanPoints] = useState<PlaceHit[] | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -126,6 +127,8 @@ export default function Navigator({
     else void document.documentElement.requestFullscreen().catch(() => setToast("Tela inteira não disponível neste navegador."));
   }, []);
   const freeWatch = useRef<number | null>(null);
+  const freeFuser = useRef(new GpsFuser());
+  const freeLastStamp = useRef(0);
   const freeCheckAt = useRef(0);
   const freeRadarSeen = useRef(new Set<string>());
   const [tileProgress, setTileProgress] = useState<{ done: number; total: number } | null>(null);
@@ -1139,16 +1142,34 @@ export default function Navigator({
     setFollow(true);
     freeRadarSeen.current.clear();
     freeCheckAt.current = 0;
+    freeFuser.current.reset();
+    freeLastStamp.current = 0;
     const onPos = (pos: GeolocationPosition) => {
-      const { longitude: lng, latitude: lat, heading, speed } = pos.coords;
-      setFreePos((prev) => ({ lng, lat, heading: heading ?? prev?.heading ?? 0, speedKmh: calibratedSpeedKmh(Math.max(0, (speed ?? 0) * 3.6), settingsRef.current.speedCorrectionKmh) }));
+      if (pos.timestamp && pos.timestamp === freeLastStamp.current) return;
+      freeLastStamp.current = pos.timestamp;
+      // Mesmo filtro da navegação com rota: pondera pela accuracy, rejeita
+      // salto implausível e não gira parado. Antes o modo livre usava o
+      // fix cru e o marcador tremia/girava à toa.
+      const fused = freeFuser.current.update({
+        lng: pos.coords.longitude,
+        lat: pos.coords.latitude,
+        accuracy: Math.max(3, pos.coords.accuracy ?? 30),
+        heading: pos.coords.heading !== null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null,
+        speed: pos.coords.speed ?? null,
+        time: performance.now(),
+      }, null);
+      if (fused.stale && freePosRef.current) return;
+      const lng = fused.lng;
+      const lat = fused.lat;
+      const heading = fused.speed > 2 && fused.heading !== null ? fused.heading : freePosRef.current?.heading ?? fused.heading ?? 0;
+      setFreePos({ lng, lat, heading, accuracy: Math.round(fused.accuracy), speedKmh: calibratedSpeedKmh(Math.max(0, fused.speed * 3.6), settingsRef.current.speedCorrectionKmh) });
       setOrigin((o) => ({ ...o, lng, lat }));
       // Trânsito e radares à frente, de tempos em tempos.
       if (Date.now() - freeCheckAt.current < 30000 || !navigator.onLine) return;
       freeCheckAt.current = Date.now();
       void api<{ items: Incident[] }>(`/api/incidents?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}`)
         .then((d) => setNearby(d.items ?? [])).catch(() => {});
-      const h = ((heading ?? 0) * Math.PI) / 180;
+      const h = (heading * Math.PI) / 180;
       const ahead: LngLat = [lng + (Math.sin(h) * 4000) / (111320 * Math.cos((lat * Math.PI) / 180)), lat + (Math.cos(h) * 4000) / 110540];
       void api<SpeedCamera[]>("/api/speed-cameras", { body: { coords: [[lng, lat], ahead] } })
         .then((cams) => {
@@ -1520,9 +1541,14 @@ export default function Navigator({
                 </div>
               </div>
               <div className="flex items-end justify-between gap-3">
-                <div className="hud-glass pointer-events-auto flex size-24 flex-col items-center justify-center rounded-full text-white">
-                  <span className="text-3xl leading-none font-extrabold">{Math.round(freePos.speedKmh)}</span>
-                  <span className="text-[10px] font-bold tracking-wide text-slate-300">km/h</span>
+                <div className="pointer-events-auto flex flex-col items-center gap-1.5">
+                  <div className="hud-glass flex size-24 flex-col items-center justify-center rounded-full text-white">
+                    <span className="text-3xl leading-none font-extrabold">{Math.round(freePos.speedKmh)}</span>
+                    <span className="text-[10px] font-bold tracking-wide text-slate-300">km/h</span>
+                  </div>
+                  {freePos.accuracy !== undefined && (
+                    <p className="hud-glass rounded-full px-2.5 py-1 text-[11px] font-bold text-slate-200">GPS ±{freePos.accuracy}m</p>
+                  )}
                 </div>
                 <div className="pointer-events-auto flex flex-col items-end gap-2">
                   <p className="hud-glass rounded-full px-3 py-1.5 text-xs font-bold text-slate-200">
