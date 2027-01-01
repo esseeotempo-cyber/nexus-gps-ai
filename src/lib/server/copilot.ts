@@ -644,14 +644,48 @@ Você tem controle total do app e deve executar, não só explicar: iniciar e en
 Se a ferramenta avisar que não há trânsito ao vivo conectado, deixe isso claro com naturalidade. Se houver risco à frente (curva perigosa, acidente, interdição), avise primeiro, com calma e clareza.
 Não use formatação Markdown nem listas. Se não souber, diga que não sabe e ofereça o que você consegue consultar.`;
 
+let discoveredModel: string | null = null;
+
+async function discoverModel(cfg: NonNullable<ReturnType<typeof llmConfig>>): Promise<string | null> {
+  if (discoveredModel) return discoveredModel;
+  try {
+    const data = await fetchJson<{ data?: { id: string }[] }>(`${cfg.url}/models`, {
+      headers: { Authorization: `Bearer ${cfg.key}` },
+      timeout: 15000,
+    });
+    const ids = (data.data ?? []).map((m) => m.id);
+    discoveredModel =
+      ids.find((id) => /muse-spark/i.test(id) && !/contributor/i.test(id)) ??
+      ids.find((id) => /muse-spark/i.test(id)) ??
+      ids[0] ??
+      null;
+    if (discoveredModel) console.error(`Copiloto: usando modelo descoberto ${discoveredModel}`);
+  } catch (err) {
+    console.error("Copiloto: não consegui listar modelos.", err);
+  }
+  return discoveredModel;
+}
+
 async function askModel(s: Session, message: string, history: History, cfg: NonNullable<ReturnType<typeof llmConfig>>): Promise<string> {
   const messages: ChatMessage[] = [{ role: "system", content: SYSTEM }, ...history.slice(-8), { role: "user", content: message }];
+  let model = cfg.model;
   for (let turn = 0; turn < 4; turn++) {
-    const data = await fetchJson<{ choices?: { message: ChatMessage }[] }>(`${cfg.url}/chat/completions`, {
-      body: { model: cfg.model, messages, tools: TOOLS },
-      headers: { Authorization: `Bearer ${cfg.key}` },
-      timeout: 40000,
-    });
+    let data: { choices?: { message: ChatMessage }[] };
+    try {
+      data = await fetchJson<{ choices?: { message: ChatMessage }[] }>(`${cfg.url}/chat/completions`, {
+        body: { model, messages, tools: TOOLS },
+        headers: { Authorization: `Bearer ${cfg.key}` },
+        timeout: 40000,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      if (!/404|model_not_found/i.test(msg)) throw err;
+      const found = await discoverModel(cfg);
+      if (!found || found === model) throw err;
+      model = found;
+      turn--;
+      continue;
+    }
     const reply = data.choices?.[0]?.message;
     if (!reply) throw new Error("Resposta vazia do modelo");
     if (!reply.tool_calls?.length) {
