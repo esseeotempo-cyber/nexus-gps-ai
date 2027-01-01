@@ -6,6 +6,7 @@ const schema = z.object({
   points: z.array(z.tuple([lngSchema, latSchema])).min(2).max(8, "Use no máximo 6 paradas."),
   avoidTolls: z.boolean().default(false),
   avoidHighways: z.boolean().default(false),
+  avoidUnpaved: z.boolean().default(true),
   profile: z.enum(["equilibrada", "rapida", "segura", "economica"]).default("equilibrada"),
 });
 

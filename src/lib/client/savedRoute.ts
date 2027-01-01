@@ -15,7 +15,7 @@ export type SavedRoute = {
   stops: PlaceHit[];
   route: RouteOption;
   speedCameras: SpeedCamera[];
-  settings: Pick<Settings, "avoidTolls" | "avoidHighways" | "profile" | "view" | "voice">;
+  settings: Pick<Settings, "avoidTolls" | "avoidHighways" | "avoidUnpaved" | "profile" | "view" | "voice">;
 };
 
 const DB_NAME = "nexus-saved-route";

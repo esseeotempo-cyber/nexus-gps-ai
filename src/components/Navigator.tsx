@@ -140,6 +140,9 @@ export default function Navigator({
   const request = useRef(0);
   const skipFetch = useRef(false);
   const rerouteRef = useRef<(p: LngLat) => Promise<boolean>>(async () => false);
+  // Nova rota só com autorização do motorista; sem autorizar, segue a atual até o final.
+  const [pendingReroute, setPendingReroute] = useState<LngLat | null>(null);
+  const rerouteDeclinedUntil = useRef(0);
   const navigating = nav !== null && route !== null;
   const lead = settings.adaptive ? Math.min(1.6, settings.lead * learnedLead) : settings.lead;
 
@@ -244,6 +247,15 @@ export default function Navigator({
     }
   }, [navigating, nav, speedCameras]);
   useEffect(() => engine.current?.setLead(lead), [lead, routeKey]);
+  // Insistir no retorno: enquanto estiver fora da rota seguindo a atual,
+  // repete o chamado de volta a cada 30 segundos.
+  const lastReturnInsist = useRef(0);
+  useEffect(() => {
+    if (!navigating || !nav?.offRoute || pendingReroute) return;
+    if (Date.now() - lastReturnInsist.current < 30000) return;
+    lastReturnInsist.current = Date.now();
+    voice.current?.say("Volte para a rota. Siga o caminho destacado até o final.", "guide");
+  }, [navigating, nav, pendingReroute]);
   // Alerta de ponto de risco: curva perigosa ou acidente/perigo à frente na rota.
   const riskSeen = useRef(new Set<string>());
   const [riskAlert, setRiskAlert] = useState("");
@@ -349,7 +361,7 @@ export default function Navigator({
         body: {
           points: [origin, ...stops, destination].map((p) => [p.lng, p.lat]),
           avoidTolls: settings.avoidTolls,
-          avoidHighways: settings.avoidHighways,
+          avoidHighways: settings.avoidHighways, avoidUnpaved: settings.avoidUnpaved,
           profile: settings.profile,
         },
       });
@@ -548,7 +560,7 @@ export default function Navigator({
           speedCameras: cameras,
           settings: {
             avoidTolls: settings.avoidTolls,
-            avoidHighways: settings.avoidHighways,
+            avoidHighways: settings.avoidHighways, avoidUnpaved: settings.avoidUnpaved,
             profile: settings.profile,
             view: settings.view,
             voice: settings.voice,
@@ -652,7 +664,13 @@ export default function Navigator({
             }
           },
           onPrompt: (p) => voice.current?.say(p.text, p.priority),
-          onOffRoute: (p) => void rerouteRef.current(p),
+          onOffRoute: (p) => {
+            if (Date.now() < rerouteDeclinedUntil.current) return;
+            setPendingReroute((prev) => {
+              if (!prev) voice.current?.say("Você saiu da rota. Quer uma rota nova ou seguir a rota atual até o final?", "guide");
+              return p;
+            });
+          },
           onGpsError: (m) => setToast(m),
         },
         1,
@@ -705,7 +723,7 @@ export default function Navigator({
       }
       try {
         const r = await api<RoutesResponse>("/api/routes", {
-          body: { points: [from, ...points], avoidTolls: settings.avoidTolls, avoidHighways: settings.avoidHighways, profile: settings.profile },
+          body: { points: [from, ...points], avoidTolls: settings.avoidTolls, avoidHighways: settings.avoidHighways, avoidUnpaved: settings.avoidUnpaved, profile: settings.profile },
         });
         if (engine.current !== e) return false;
         launch(r.routes[0], e.mode, e);
@@ -785,7 +803,7 @@ export default function Navigator({
         body: {
           points: [[pose.lng, pose.lat], rejoin, [destination.lng, destination.lat]],
           avoidTolls: settings.avoidTolls,
-          avoidHighways: settings.avoidHighways,
+          avoidHighways: settings.avoidHighways, avoidUnpaved: settings.avoidUnpaved,
           profile: settings.profile,
         },
       });
@@ -1037,7 +1055,7 @@ export default function Navigator({
       position: e ? [e.pose.lng, e.pose.lat] : [origin.lng, origin.lat],
       positionSource: e ? (e.mode === "gps" ? "gps" : "simulation") : origin.id === "default" ? "default" : "gps",
       avoidTolls: settings.avoidTolls,
-      avoidHighways: settings.avoidHighways,
+      avoidHighways: settings.avoidHighways, avoidUnpaved: settings.avoidUnpaved,
       profile: settings.profile,
       speedKmh: s?.speedKmh ?? 0,
       trip:
@@ -1158,7 +1176,7 @@ export default function Navigator({
               body: {
                 points: [[e.pose.lng, e.pose.lat], ...remainingPoints()],
                 avoidTolls: settings.avoidTolls,
-                avoidHighways: settings.avoidHighways,
+                avoidHighways: settings.avoidHighways, avoidUnpaved: settings.avoidUnpaved,
                 profile: settings.profile,
               },
             })
@@ -1600,6 +1618,23 @@ export default function Navigator({
                   {backInfo.arrow} Fora da rota: volte {backInfo.dist} m para o caminho destacado
                 </p>
               )}
+            </div>
+          )}
+
+          {navigating && pendingReroute && (
+            <div role="alertdialog" aria-label="Autorizar nova rota" className="hud-glass absolute top-24 left-1/2 z-30 w-[min(24rem,calc(100%-2rem))] -translate-x-1/2 rounded-3xl p-4 text-center text-white shadow-[0_12px_36px_rgba(0,0,0,0.45)]">
+              <p className="text-base font-extrabold">Você saiu da rota</p>
+              <p className="mt-1 text-sm text-slate-200">Quer uma rota nova a partir daqui, ou seguir a rota atual até o final?</p>
+              <div className="mt-3 flex justify-center gap-2">
+                <button type="button" className="rounded-full bg-emerald-500 px-4 py-2 text-sm font-extrabold text-white"
+                  onClick={() => { const p = pendingReroute; setPendingReroute(null); void rerouteRef.current(p); }}>
+                  Nova rota
+                </button>
+                <button type="button" className="rounded-full bg-white/15 px-4 py-2 text-sm font-extrabold text-white"
+                  onClick={() => { setPendingReroute(null); rerouteDeclinedUntil.current = Date.now() + 10 * 60 * 1000; voice.current?.say("Seguindo a rota atual até o final. Volte para o caminho destacado.", "guide"); }}>
+                  Seguir até o final
+                </button>
+              </div>
             </div>
           )}
 
