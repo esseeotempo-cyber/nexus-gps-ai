@@ -142,6 +142,7 @@ export default function Navigator({
   const rerouteRef = useRef<(p: LngLat) => Promise<boolean>>(async () => false);
   // Nova rota só com autorização do motorista; sem autorizar, segue a atual até o final.
   const [pendingReroute, setPendingReroute] = useState<LngLat | null>(null);
+  const [currentCity, setCurrentCity] = useState("");
   const rerouteDeclinedUntil = useRef(0);
   const navigating = nav !== null && route !== null;
   const lead = settings.adaptive ? Math.min(1.6, settings.lead * learnedLead) : settings.lead;
@@ -247,6 +248,24 @@ export default function Navigator({
     }
   }, [navigating, nav, speedCameras]);
   useEffect(() => engine.current?.setLead(lead), [lead, routeKey]);
+  // Cidade onde estamos, mostrada no mapa (atualiza ao andar).
+  useEffect(() => {
+    let alive = true;
+    const update = async () => {
+      const pose = engine.current?.pose;
+      const point = freePos ?? (pose ? { lng: pose.lng, lat: pose.lat } : null);
+      if (!point || !navigator.onLine) return;
+      try {
+        const hit = await api<{ name?: string; detail?: string } | null>(`/api/reverse?lat=${point.lat}&lng=${point.lng}`);
+        const parts = (hit?.detail ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+        const city = parts.length >= 3 ? parts[parts.length - 3] : (hit?.name ?? "");
+        if (alive && city) setCurrentCity(city);
+      } catch { /* mantém a última cidade */ }
+    };
+    void update();
+    const t = setInterval(() => void update(), 30000);
+    return () => { alive = false; clearInterval(t); };
+  }, [freePos, navigating]);
   // Insistir no retorno: enquanto estiver fora da rota seguindo a atual,
   // repete o chamado de volta a cada 30 segundos.
   const lastReturnInsist = useRef(0);
@@ -1636,6 +1655,12 @@ export default function Navigator({
                 </button>
               </div>
             </div>
+          )}
+
+          {currentCity && (navigating || free) && (
+            <p role="status" className="hud-glass absolute top-3 left-3 z-20 rounded-full px-4 py-2 text-sm font-extrabold text-white">
+              📍 {currentCity}
+            </p>
           )}
 
           {tileProgress && (
