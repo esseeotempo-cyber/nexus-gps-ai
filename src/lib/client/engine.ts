@@ -628,8 +628,8 @@ export class Voice {
   private utterance: SpeechSynthesisUtterance | null = null;
   private lastSpoken = "";
   private lastSpokenAt = 0;
-  say(text: string, priority: "guide" | "info" = "guide") {
-    if (!this.enabled) return;
+  say(text: string, priority: "guide" | "info" = "guide", force = false) {
+    if (!this.enabled && !force) return;
     // Não repete a mesma frase em sequência curta.
     const now = Date.now();
     if (text === this.lastSpoken && now - this.lastSpokenAt < 4000) return;

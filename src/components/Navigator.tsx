@@ -233,8 +233,9 @@ export default function Navigator({
   useEffect(() => {
     if (!navigating || !nav) return;
     for (const event of collectRadarAlertEvents(nav, speedCameras ?? [], radarAlerts.current)) {
-      voice.current?.say(event.message, event.priority);
+      voice.current?.say(event.message, event.priority, true);
       setToast(event.message);
+      try { navigator.vibrate?.(200); } catch { /* sem vibracao */ }
       try {
         const ctx = new AudioContext();
         const osc = ctx.createOscillator();
@@ -1155,7 +1156,7 @@ export default function Navigator({
           const near = cams.find((c) => c.at > 50 && c.at < 800 && !freeRadarSeen.current.has(c.id));
           if (near) {
             freeRadarSeen.current.add(near.id);
-            voice.current?.say(`Atenção, radar a ${Math.round(near.at)} metros${near.maxspeed ? `, limite de ${near.maxspeed} quilômetros por hora` : ""}.`, "guide");
+            voice.current?.say(`Atenção, radar a ${Math.round(near.at)} metros${near.maxspeed ? `, limite de ${near.maxspeed} quilômetros por hora` : ""}.`, "guide", true); setToast(`Radar a ${Math.round(near.at)} metros${near.maxspeed ? ` · limite ${near.maxspeed}` : ""}`); try { navigator.vibrate?.(200); } catch { /* sem vibracao */ }
           }
         }).catch(() => {});
     };
