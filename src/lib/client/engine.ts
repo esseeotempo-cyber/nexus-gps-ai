@@ -77,7 +77,7 @@ export class NavEngine {
   private paused = false;
   private rate = 1;
   private lead = 1;
-  private speedCorrectionKmh = 20;
+  private speedCorrectionKmh = 35;
   private status: NavState["status"];
   private offCount = 0;
   private rerouting = false;
