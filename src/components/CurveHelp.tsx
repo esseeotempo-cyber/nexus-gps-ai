@@ -83,7 +83,7 @@ export default function CurveHelp({ nav, route }: { nav: NavState; route: RouteO
       className="hud-glass absolute top-0 right-0 z-20 flex h-full w-[42%] max-w-56 flex-col items-center justify-center gap-1 rounded-l-3xl px-3 text-center text-white"
     >
       <p className={`text-sm font-black ${dangerous ? "text-red-300" : "text-amber-200"}`}>
-        {dangerous ? "⚠ Curva perigosa" : "Curva"} à {side === "left" ? "esquerda" : "direita"}
+        {dangerous ? "⚠ Curva perigosa" : showCurve ? "Curva" : "Entrada/saída"} à {side === "left" ? "esquerda" : "direita"}
       </p>
       <CurveMapImage drawing={drawing} dangerous={dangerous} />
       <p className="text-[10px] text-slate-400">Imagem do mapa © OpenStreetMap</p>
@@ -96,7 +96,11 @@ export default function CurveHelp({ nav, route }: { nav: NavState; route: RouteO
   );
 }
 
-/** Imagem real do mapa na curva: blocos do OpenStreetMap com a rota por cima. */
+/**
+ * Imagem real do mapa na curva (blocos do OpenStreetMap) com o traçado por
+ * cima em animação 3D alto relevo: faixa extrudada com sombra, brilho
+ * pulsante vivo e chevrons fluindo no sentido da entrada/saída.
+ */
 function CurveMapImage({
   drawing,
   dangerous,
@@ -105,6 +109,11 @@ function CurveMapImage({
   dangerous: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const overlay = useRef<HTMLCanvasElement>(null);
+  const live = useRef(drawing);
+  useEffect(() => {
+    live.current = drawing;
+  }, [drawing]);
   const centerKey = `${drawing.center.lng.toFixed(4)},${drawing.center.lat.toFixed(4)}`;
   useEffect(() => {
     const c = canvas.current;
@@ -125,54 +134,7 @@ function CurveMapImage({
     ctx.fillStyle = "#dbe7d3";
     ctx.fillRect(0, 0, W, H);
     let alive = true;
-    const drawRoute = () => {
-      if (!alive) return;
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
-      for (const [color, width] of [["#082f49", 13], [dangerous ? "#ef4444" : "#f59e0b", 7]] as const) {
-        ctx.beginPath();
-        drawing.seg.forEach((p, i) => {
-          const x = px(p.lng) - cx + W / 2;
-          const y = py(p.lat) - cy + H / 2;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        ctx.strokeStyle = color;
-        ctx.lineWidth = width;
-        ctx.stroke();
-      }
-      // Flechas indicativas ao longo do traçado, apontando o sentido da entrada.
-      const pts = drawing.seg.map((p) => ({ x: px(p.lng) - cx + W / 2, y: py(p.lat) - cy + H / 2 }));
-      for (let i = 2; i < pts.length - 2; i += Math.max(2, Math.floor(pts.length / 5))) {
-        const a = pts[i - 2];
-        const b = pts[i + 2];
-        const ang = Math.atan2(b.y - a.y, b.x - a.x);
-        ctx.save();
-        ctx.translate(pts[i].x, pts[i].y);
-        ctx.rotate(ang);
-        ctx.beginPath();
-        ctx.moveTo(11, 0);
-        ctx.lineTo(-7, -8);
-        ctx.lineTo(-3, 0);
-        ctx.lineTo(-7, 8);
-        ctx.closePath();
-        ctx.fillStyle = "#ffffff";
-        ctx.strokeStyle = "#0b3d91";
-        ctx.lineWidth = 2;
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-      const carX = px(drawing.carCoord.lng) - cx + W / 2;
-      const carY = py(drawing.carCoord.lat) - cy + H / 2;
-      ctx.beginPath();
-      ctx.arc(carX, carY, 8, 0, Math.PI * 2);
-      ctx.fillStyle = "#22d3ee";
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "#fff";
-      ctx.stroke();
-    };
+    const drawRoute = () => {}; // traçado animado vai no canvas de cima (alto relevo)
     const x0 = Math.floor((cx - W / 2) / 256);
     const x1 = Math.floor((cx + W / 2) / 256);
     const y0 = Math.floor((cy - H / 2) / 256);
@@ -199,14 +161,159 @@ function CurveMapImage({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [centerKey, dangerous]);
+
+  // Animação 3D alto relevo sobre o mapa: extrusão com sombra, pulso luminoso
+  // e chevrons fluindo. Pausa sozinha quando a ajuda fecha (cleanup) ou a
+  // tela apaga; respeita "reduzir movimento" desenhando um quadro só.
+  useEffect(() => {
+    const c = overlay.current;
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    const W = c.width;
+    const H = c.height;
+    const Z = 17;
+    const world = 256 * 2 ** Z;
+    const px = (lng: number) => ((lng + 180) / 360) * world;
+    const py = (lat: number) => {
+      const r = (lat * Math.PI) / 180;
+      return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * world;
+    };
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let raf = 0;
+    const frame = (now: number) => {
+      const d = live.current;
+      const cx = px(d.center.lng);
+      const cy = py(d.center.lat);
+      // Reamostra o traçado (máx. ~140 pontos) com comprimentos acumulados.
+      const raw = d.seg.map((p) => ({ x: px(p.lng) - cx + W / 2, y: py(p.lat) - cy + H / 2 }));
+      const step = Math.max(1, Math.floor(raw.length / 140));
+      const pts = raw.filter((_, i) => i % step === 0 || i === raw.length - 1);
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+      const total = cum[cum.length - 1] || 1;
+      const atDist = (s: number) => {
+        const target = Math.max(0, Math.min(total, s));
+        let i = 1;
+        while (i < cum.length - 1 && cum[i] < target) i++;
+        const segLen = cum[i] - cum[i - 1] || 1;
+        const f = (target - cum[i - 1]) / segLen;
+        return {
+          x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f,
+          y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f,
+          ang: Math.atan2(pts[i].y - pts[i - 1].y, pts[i].x - pts[i - 1].x),
+        };
+      };
+      const path = (dy: number) => {
+        ctx.beginPath();
+        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y + dy) : ctx.lineTo(p.x, p.y + dy)));
+      };
+      const pulse = 0.5 + 0.5 * Math.sin(now / 260); // pulso vivo ~2,4 Hz suave
+      ctx.clearRect(0, 0, W, H);
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      // Sombra projetada + paredes da extrusão (alto relevo).
+      ctx.save();
+      ctx.shadowColor = "rgba(2,20,40,0.55)";
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 10;
+      path(9);
+      ctx.strokeStyle = dangerous ? "#7f1d1d" : "#92400e";
+      ctx.lineWidth = 17;
+      ctx.stroke();
+      ctx.restore();
+      for (const [dy, color] of [[7, dangerous ? "#991b1b" : "#b45309"], [4, dangerous ? "#b91c1c" : "#d97706"]] as const) {
+        path(dy);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 16;
+        ctx.stroke();
+      }
+      // Halo luminoso pulsante.
+      path(0);
+      ctx.strokeStyle = dangerous ? `rgba(239,68,68,${0.35 + pulse * 0.4})` : `rgba(245,158,11,${0.35 + pulse * 0.4})`;
+      ctx.lineWidth = 24 + pulse * 7;
+      ctx.stroke();
+      // Topo da faixa: borda branca + degradê vivo.
+      path(0);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 16;
+      ctx.stroke();
+      const grad = ctx.createLinearGradient(0, H, 0, 0);
+      if (dangerous) {
+        grad.addColorStop(0, "#f97316");
+        grad.addColorStop(1, "#ef4444");
+      } else {
+        grad.addColorStop(0, "#f59e0b");
+        grad.addColorStop(0.6, "#facc15");
+        grad.addColorStop(1, "#22d3ee");
+      }
+      path(0);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 11;
+      ctx.stroke();
+      // Chevrons fluindo no sentido da viagem (entrada -> saída).
+      const spacing = 46;
+      const offset = reduced ? 0 : (now / 9) % spacing;
+      for (let s = offset; s < total; s += spacing) {
+        const p = atDist(s);
+        const scale = 1 + pulse * 0.18;
+        ctx.save();
+        ctx.translate(p.x, p.y - 2);
+        ctx.rotate(p.ang);
+        ctx.scale(scale, scale);
+        ctx.shadowColor = "rgba(2,20,40,0.6)";
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetY = 3;
+        ctx.beginPath();
+        ctx.moveTo(12, 0);
+        ctx.lineTo(-8, -9);
+        ctx.lineTo(-3, 0);
+        ctx.lineTo(-8, 9);
+        ctx.closePath();
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#0b3d91";
+        ctx.lineWidth = 2;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Carro com anéis pulsantes.
+      const carX = px(d.carCoord.lng) - cx + W / 2;
+      const carY = py(d.carCoord.lat) - cy + H / 2;
+      if (!reduced) {
+        for (const k of [0, 0.5]) {
+          const f = ((now / 1100 + k) % 1);
+          ctx.beginPath();
+          ctx.arc(carX, carY, 10 + f * 22, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(34,211,238,${0.75 * (1 - f)})`;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+      }
+      ctx.beginPath();
+      ctx.arc(carX, carY, 9, 0, Math.PI * 2);
+      ctx.fillStyle = "#22d3ee";
+      ctx.fill();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = "#fff";
+      ctx.stroke();
+      if (!reduced) raf = requestAnimationFrame(frame); // rAF pausa com a tela apagada
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [dangerous]);
+
   return (
-    <canvas
-      ref={canvas}
-      width={300}
-      height={560}
-      className="h-[62vh] w-auto max-w-full rounded-2xl border-2 border-white/50 object-cover shadow-lg"
-      role="img"
-      aria-label="Imagem do mapa mostrando a forma da curva"
-    />
+    <div className="relative h-[62vh] max-w-full" style={{ aspectRatio: "300 / 560" }}>
+      <canvas
+        ref={canvas}
+        width={300}
+        height={560}
+        className="absolute inset-0 h-full w-full rounded-2xl border-2 border-white/50 object-cover shadow-lg"
+        role="img"
+        aria-label="Imagem do mapa mostrando a forma da curva"
+      />
+      <canvas ref={overlay} width={300} height={560} className="pointer-events-none absolute inset-0 h-full w-full rounded-2xl" aria-hidden="true" />
+    </div>
   );
 }
