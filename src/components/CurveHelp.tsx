@@ -202,9 +202,9 @@ function CurveMapImage({
   return (
     <canvas
       ref={canvas}
-      width={340}
-      height={380}
-      className="w-full max-w-44 rounded-2xl border-2 border-white/50 shadow-lg"
+      width={300}
+      height={560}
+      className="h-[62vh] w-auto max-w-full rounded-2xl border-2 border-white/50 object-cover shadow-lg"
       role="img"
       aria-label="Imagem do mapa mostrando a forma da curva"
     />
