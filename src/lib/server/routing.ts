@@ -13,6 +13,7 @@ export type RouteRequest = {
   points: LngLat[];
   avoidTolls: boolean;
   avoidHighways: boolean;
+  avoidUnpaved?: boolean;
   profile: Profile;
 };
 
@@ -203,7 +204,7 @@ async function valhalla(req: RouteRequest): Promise<Draft[]> {
       units: "kilometers",
       turn_lanes: true,
       // Priorizar BRs/rodovias federais: use_highways no máximo (salvo evitar rodovia).
-      costing_options: { auto: { use_tolls: req.avoidTolls ? 0 : 0.7, use_highways: req.avoidHighways ? 0 : 1, use_primary: 1 } },
+      costing_options: { auto: { use_tolls: req.avoidTolls ? 0 : 0.7, use_highways: req.avoidHighways ? 0 : 1, use_primary: 1, use_tracks: req.avoidUnpaved === false ? 0.5 : 0 } },
     },
   });
   const trips = [data.trip, ...(data.alternates ?? []).map((a) => a.trip)].filter((t): t is ValhallaTrip => Boolean(t));

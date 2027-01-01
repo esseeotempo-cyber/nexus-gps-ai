@@ -361,7 +361,7 @@ export default function Navigator({
         body: {
           points: [origin, ...stops, destination].map((p) => [p.lng, p.lat]),
           avoidTolls: settings.avoidTolls,
-          avoidHighways: settings.avoidHighways,
+          avoidHighways: settings.avoidHighways, avoidUnpaved: settings.avoidUnpaved,
           profile: settings.profile,
         },
       });
@@ -560,7 +560,7 @@ export default function Navigator({
           speedCameras: cameras,
           settings: {
             avoidTolls: settings.avoidTolls,
-            avoidHighways: settings.avoidHighways,
+            avoidHighways: settings.avoidHighways, avoidUnpaved: settings.avoidUnpaved,
             profile: settings.profile,
             view: settings.view,
             voice: settings.voice,
@@ -723,7 +723,7 @@ export default function Navigator({
       }
       try {
         const r = await api<RoutesResponse>("/api/routes", {
-          body: { points: [from, ...points], avoidTolls: settings.avoidTolls, avoidHighways: settings.avoidHighways, profile: settings.profile },
+          body: { points: [from, ...points], avoidTolls: settings.avoidTolls, avoidHighways: settings.avoidHighways, avoidUnpaved: settings.avoidUnpaved, profile: settings.profile },
         });
         if (engine.current !== e) return false;
         launch(r.routes[0], e.mode, e);
@@ -803,7 +803,7 @@ export default function Navigator({
         body: {
           points: [[pose.lng, pose.lat], rejoin, [destination.lng, destination.lat]],
           avoidTolls: settings.avoidTolls,
-          avoidHighways: settings.avoidHighways,
+          avoidHighways: settings.avoidHighways, avoidUnpaved: settings.avoidUnpaved,
           profile: settings.profile,
         },
       });
@@ -1055,7 +1055,7 @@ export default function Navigator({
       position: e ? [e.pose.lng, e.pose.lat] : [origin.lng, origin.lat],
       positionSource: e ? (e.mode === "gps" ? "gps" : "simulation") : origin.id === "default" ? "default" : "gps",
       avoidTolls: settings.avoidTolls,
-      avoidHighways: settings.avoidHighways,
+      avoidHighways: settings.avoidHighways, avoidUnpaved: settings.avoidUnpaved,
       profile: settings.profile,
       speedKmh: s?.speedKmh ?? 0,
       trip:
@@ -1176,7 +1176,7 @@ export default function Navigator({
               body: {
                 points: [[e.pose.lng, e.pose.lat], ...remainingPoints()],
                 avoidTolls: settings.avoidTolls,
-                avoidHighways: settings.avoidHighways,
+                avoidHighways: settings.avoidHighways, avoidUnpaved: settings.avoidUnpaved,
                 profile: settings.profile,
               },
             })

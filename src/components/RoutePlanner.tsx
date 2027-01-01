@@ -338,6 +338,9 @@ export default function RoutePlanner({
               <Toggle on={settings.avoidHighways} onClick={() => onSettings({ avoidHighways: !settings.avoidHighways })}>
                 Sem rodovias
               </Toggle>
+              <Toggle on={settings.avoidUnpaved} onClick={() => onSettings({ avoidUnpaved: !settings.avoidUnpaved })}>
+                Sem estrada de chão
+              </Toggle>
               <label className="flex min-h-10 items-center gap-2 rounded-full border border-edge bg-raised px-3 text-xs font-semibold text-ink">
                 Voz TTS
                 <select aria-label="Selecionar voz dos alertas" value={settings.voiceName} onChange={(e) => onSettings({ voiceName: e.target.value })} className="max-w-40 bg-transparent text-xs">

@@ -14,6 +14,8 @@ export type ViewMode = keyof typeof VIEW_MODES;
 export const settingsSchema = z.object({
   profile: z.enum(["equilibrada", "rapida", "segura", "economica"]).default("equilibrada"),
   avoidTolls: z.boolean().default(false),
+  /** Evitar estrada de chão/sem asfalto (pedido do Felipe). */
+  avoidUnpaved: z.boolean().default(true),
   avoidHighways: z.boolean().default(false),
   view: z.enum(["2d", "physical", "aerial", "driver"]).default("driver"),
   voice: z.boolean().default(true),
