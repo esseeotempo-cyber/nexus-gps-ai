@@ -625,21 +625,24 @@ export class Voice {
   get supported() {
     return typeof window !== "undefined" && "speechSynthesis" in window;
   }
+  private utterance: SpeechSynthesisUtterance | null = null;
   say(text: string, priority: "guide" | "info" = "guide") {
     if (!this.enabled) return;
-    // Voz do usuário predominante: com Minha voz escolhida, a narradora não fala.
-    if (this.userVoiceOnly) {
-      playUserVoice(text, this.recordings);
-      return;
-    }
+    // Voz do usuário predominante quando há gravação da frase.
+    // Sem gravação (ou sem nenhuma frase gravada), a narradora fala:
+    // o motorista nunca fica sem voz.
     if (this.recordings.size && playUserVoice(text, this.recordings)) return;
     if (!this.supported) return;
+    this.refresh();
     // info entra na fila depois da fala atual (não é descartado: alerta de radar).
     if (priority === "guide") speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "pt-BR";
     if (this.voice) u.voice = this.voice;
     u.rate = 1.03;
+    u.volume = 1;
+    this.utterance = u;
+    speechSynthesis.resume();
     speechSynthesis.speak(u);
   }
   stop() {
