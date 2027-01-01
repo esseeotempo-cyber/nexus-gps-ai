@@ -626,16 +626,24 @@ export class Voice {
     return typeof window !== "undefined" && "speechSynthesis" in window;
   }
   private utterance: SpeechSynthesisUtterance | null = null;
+  private lastSpoken = "";
+  private lastSpokenAt = 0;
   say(text: string, priority: "guide" | "info" = "guide") {
     if (!this.enabled) return;
+    // Não repete a mesma frase em sequência curta.
+    const now = Date.now();
+    if (text === this.lastSpoken && now - this.lastSpokenAt < 4000) return;
+    this.lastSpoken = text;
+    this.lastSpokenAt = now;
     // Voz do usuário predominante quando há gravação da frase.
     // Sem gravação (ou sem nenhuma frase gravada), a narradora fala:
     // o motorista nunca fica sem voz.
     if (this.recordings.size && playUserVoice(text, this.recordings)) return;
     if (!this.supported) return;
     this.refresh();
-    // info entra na fila depois da fala atual (não é descartado: alerta de radar).
-    if (priority === "guide") speechSynthesis.cancel();
+    // Nenhum alerta cancela o outro: radar, curva e manobra entram na fila
+    // e todos são falados (revisão de alertas de voz, 2027-01-01).
+    void priority;
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "pt-BR";
     if (this.voice) u.voice = this.voice;
