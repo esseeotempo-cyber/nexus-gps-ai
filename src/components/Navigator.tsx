@@ -143,6 +143,8 @@ export default function Navigator({
   // Nova rota só com autorização do motorista; sem autorizar, segue a atual até o final.
   const [pendingReroute, setPendingReroute] = useState<LngLat | null>(null);
   const [currentCity, setCurrentCity] = useState("");
+  const freePosRef = useRef<typeof freePos>(null);
+  useEffect(() => { freePosRef.current = freePos; }, [freePos]);
   const rerouteDeclinedUntil = useRef(0);
   const navigating = nav !== null && route !== null;
   const lead = settings.adaptive ? Math.min(1.6, settings.lead * learnedLead) : settings.lead;
@@ -253,7 +255,7 @@ export default function Navigator({
     let alive = true;
     const update = async () => {
       const pose = engine.current?.pose;
-      const point = freePos ?? (pose ? { lng: pose.lng, lat: pose.lat } : null);
+      const point = freePosRef.current ?? (pose ? { lng: pose.lng, lat: pose.lat } : null);
       if (!point || !navigator.onLine) return;
       try {
         const hit = await api<{ name?: string; detail?: string } | null>(`/api/reverse?lat=${point.lat}&lng=${point.lng}`);
@@ -265,7 +267,7 @@ export default function Navigator({
     void update();
     const t = setInterval(() => void update(), 30000);
     return () => { alive = false; clearInterval(t); };
-  }, [freePos, navigating]);
+  }, [navigating]);
   // Insistir no retorno: enquanto estiver fora da rota seguindo a atual,
   // repete o chamado de volta a cada 30 segundos.
   const lastReturnInsist = useRef(0);
