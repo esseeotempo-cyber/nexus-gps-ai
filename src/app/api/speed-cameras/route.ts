@@ -24,11 +24,25 @@ export const POST = handle(async (req: Request) => {
   const { coords } = await readBody(req, schema);
   const path = new Path(coords as LngLat[]);
   const boxes = boxesAlong(path);
+  const mirrors = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.nchc.org.tw/api/interpreter",
+  ];
   const batches = await Promise.all(boxes.map(async (box) => {
     const query = `[out:json][timeout:12];node["highway"="speed_camera"](${box.minLat},${box.minLng},${box.maxLat},${box.maxLng});out body;`;
-    const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
-    const data = await fetchJson<OverpassResponse>(url, { ttl: 900, timeout: 15000 });
-    return data.elements ?? [];
+    let lastError: unknown = null;
+    for (const mirror of mirrors) {
+      try {
+        const url = `${mirror}?data=${encodeURIComponent(query)}`;
+        const data = await fetchJson<OverpassResponse>(url, { ttl: 900, timeout: 15000 });
+        return data.elements ?? [];
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    console.error("Radares: todas as fontes Overpass falharam.", lastError);
+    return [];
   }));
   const unique = new Map<string, { id: string; lat: number; lng: number; name: string; maxspeed: string | null; at: number }>();
   for (const element of batches.flat()) {
