@@ -1116,7 +1116,7 @@ export default function Navigator({
           const near = cams.find((c) => c.at > 50 && c.at < 800 && !freeRadarSeen.current.has(c.id));
           if (near) {
             freeRadarSeen.current.add(near.id);
-            voice.current?.say(`Radar a ${Math.round(near.at)} metros${near.maxspeed ? `, limite de ${near.maxspeed}` : ""}.`, "info");
+            voice.current?.say(`Atenção, radar a ${Math.round(near.at)} metros${near.maxspeed ? `, limite de ${near.maxspeed} quilômetros por hora` : ""}.`, "guide");
           }
         }).catch(() => {});
     };

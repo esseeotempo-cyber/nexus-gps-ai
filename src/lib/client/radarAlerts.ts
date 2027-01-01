@@ -33,7 +33,7 @@ export function collectRadarAlertEvents(nav: RadarAlertProgress | null | undefin
         seen.add(key);
         const spoken = distance >= 900 ? "um quilômetro" : distance >= 400 ? "quinhentos metros" : distance >= 150 ? "duzentos metros" : `${Math.max(50, Math.round(distance / 50) * 50)} metros`;
         const limitText = radar.maxspeed ? ` Limite de ${radar.maxspeed} quilômetros por hora.` : "";
-        events.push({ message: `Atenção, radar a ${spoken}.${limitText}`, priority: "info" });
+        events.push({ message: `Atenção, radar a ${spoken}.${limitText}`, priority: "guide" });
         break;
       }
     }
