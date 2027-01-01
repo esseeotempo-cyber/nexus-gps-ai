@@ -500,24 +500,33 @@ function MapCanvas(props: Props) {
     const coords = active.coords.length > 12000
       ? active.coords.filter((_, index) => index % Math.ceil(active.coords.length / 12000) === 0)
       : active.coords;
-    void fetch("/api/speed-cameras", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-nexus-app": "1" },
-      body: JSON.stringify({ coords }),
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Não foi possível carregar os radares.");
-        return response.json() as Promise<SpeedCamera[]>;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = (attempt: number) => {
+      void fetch("/api/speed-cameras", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-nexus-app": "1" },
+        body: JSON.stringify({ coords }),
+        signal: controller.signal,
       })
-      .then((items) => { setSpeedCameras(items); latest.current.onSpeedCameras(items); })
-      .catch((error: unknown) => {
-        if (error instanceof Error && error.name === "AbortError") return;
-        const fallback = latest.current.savedSpeedCameras ?? [];
-        setSpeedCameras(fallback);
-        latest.current.onSpeedCameras(fallback);
-      });
-    return () => controller.abort();
+        .then(async (response) => {
+          if (!response.ok) throw new Error("Não foi possível carregar os radares.");
+          return response.json() as Promise<SpeedCamera[]>;
+        })
+        .then((items) => { setSpeedCameras(items); latest.current.onSpeedCameras(items); })
+        .catch((error: unknown) => {
+          if (error instanceof Error && error.name === "AbortError") return;
+          // Overpass oscila: tenta de novo antes de desistir dos radares.
+          if (attempt < 2) {
+            retry = setTimeout(() => load(attempt + 1), 5000 * (attempt + 1));
+            return;
+          }
+          const fallback = latest.current.savedSpeedCameras ?? [];
+          setSpeedCameras(fallback);
+          latest.current.onSpeedCameras(fallback);
+        });
+    };
+    load(0);
+    return () => { controller.abort(); if (retry) clearTimeout(retry); };
   }, [routes, activeId]);
 
   // Overlay independente de radares: não altera rotas, tiles nem marcadores existentes.
