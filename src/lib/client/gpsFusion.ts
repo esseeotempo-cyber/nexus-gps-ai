@@ -1,5 +1,5 @@
-import type { LngLat } from "@/lib/types";
-import { bearing, distance } from "@/lib/geo";
+import type { LngLat } from "../types";
+import { distance } from "../geo";
 
 // Minimal, phone-friendly sensor fusion for web GPS.
 // Browser only exposes one fused fix, but we can still improve it by
@@ -62,12 +62,14 @@ export class GpsFuser {
   private state: State | null = null;
   private history: RawFix[] = [];
   private lastRaw: RawFix | null = null;
-  private headingBuffer: number[] = [];
+  private headingBuffer: { heading: number; weight: number }[] = [];
   private speedBuffer: number[] = [];
+  /** Fix rejeitado por salto: se os próximos confirmarem, era túnel/desvio real. */
+  private jumpCandidate: { fix: RawFix; count: number } | null = null;
 
   // Tuning
-  private qPos = 2.5; // process noise position (m^2/s)
-  private qVel = 4; // velocity
+  private qPos = 14; // process noise position (m^2/s) — alto o bastante p/ não atrasar atrás do carro
+  private qVel = 20; // velocity
   private minR = 9; // (3m)^2
 
   reset() {
@@ -76,38 +78,63 @@ export class GpsFuser {
     this.headingBuffer = [];
     this.speedBuffer = [];
     this.lastRaw = null;
+    this.jumpCandidate = null;
   }
 
   // Main entry
   update(raw: RawFix, routeHeading: number | null): FusionResult {
-    // Reject malformed or very weak fixes before they can contaminate the filter.
-    if (
-      !Number.isFinite(raw.lng) ||
-      !Number.isFinite(raw.lat) ||
-      !Number.isFinite(raw.accuracy) ||
-      raw.accuracy <= 0 ||
-      raw.accuracy > 75
-    ) {
-      return this.predict(raw.time, Math.max(60, raw.accuracy || 60), routeHeading, true);
+    if (!Number.isFinite(raw.lng) || !Number.isFinite(raw.lat) || !Number.isFinite(raw.accuracy) || raw.accuracy <= 0) {
+      return this.predict(raw.time, 80, routeHeading, true);
     }
+    // Accuracy ruim não é descartada de vez: entra com peso pequeno (R grande).
+    // Só fix absurdamente impreciso fica de fora, e mesmo ele é aceito se for
+    // o único sinal há muito tempo (melhor uma posição grosseira que nenhuma).
+    const gapS = this.state ? (raw.time - this.state.t) / 1000 : Infinity;
+    if (raw.accuracy > 150 && gapS < 12) {
+      return this.predict(raw.time, Math.min(150, raw.accuracy), routeHeading, true);
+    }
+    const effAccuracy = Math.min(raw.accuracy, 100);
 
-    // Reject physically implausible jumps using the elapsed time and current motion.
-    // A bad fix is not added to history and does not replace lastRaw.
     if (this.state) {
       const prev = fromLocal(this.state.x, this.state.y, this.state.originLat, this.state.originLng);
-      const dt = Math.max(0.05, Math.min(5, (raw.time - this.state.t) / 1000));
+      const dtReal = Math.max(0.05, (raw.time - this.state.t) / 1000);
       const dist = distance([prev[0], prev[1]], [raw.lng, raw.lat]);
       const measuredSpeed = raw.speed !== null && Number.isFinite(raw.speed) ? Math.max(0, raw.speed) : 0;
       const expectedSpeed = Math.max(this.stateSpeed(), measuredSpeed);
-      const maxJump = Math.max(18, expectedSpeed * dt * 2.2 + Math.min(30, raw.accuracy * 1.15));
-      if (dist > maxJump && (raw.accuracy > 12 || dist > 45)) {
-        return this.predict(raw.time, Math.max(raw.accuracy * 2, 35), routeHeading, true);
+      // Salto implausível: distância maior que o carro poderia andar no tempo
+      // decorrido (com folga pela accuracy). Gap longo (túnel, tela apagada)
+      // nunca rejeita: o carro teve tempo de ir longe de verdade.
+      const maxJump = Math.max(18, expectedSpeed * Math.min(dtReal, 5) * 2.2 + Math.min(30, effAccuracy * 1.15));
+      const implausible = dtReal < 12 && dist > maxJump && (effAccuracy > 12 || dist > 45);
+      if (implausible) {
+        // Não trava para sempre: se fixes seguintes forem consistentes com o
+        // candidato (perto dele e em velocidade plausível), aceita a nova
+        // posição — era saída de túnel ou correção real do GPS.
+        const cand = this.jumpCandidate;
+        if (cand) {
+          const candDt = Math.max(0.05, (raw.time - cand.fix.time) / 1000);
+          const candDist = distance([cand.fix.lng, cand.fix.lat], [raw.lng, raw.lat]);
+          const consistent = candDist <= Math.max(30, effAccuracy + cand.fix.accuracy) + 45 * candDt;
+          this.jumpCandidate = consistent ? { fix: raw, count: cand.count + 1 } : { fix: raw, count: 1 };
+        } else {
+          this.jumpCandidate = { fix: raw, count: 1 };
+        }
+        if (this.jumpCandidate.count >= 3) {
+          this.jumpCandidate = null;
+          this.state = null;
+          this.history = [];
+          this.headingBuffer = [];
+        } else {
+          return this.predict(raw.time, Math.max(effAccuracy * 2, 35), routeHeading, true);
+        }
+      } else {
+        this.jumpCandidate = null;
       }
       // Heading disagreement on a poor fix: retain the prediction rather than snapping sideways.
-      if (routeHeading !== null && raw.heading !== null && Number.isFinite(raw.heading)) {
+      if (this.state && routeHeading !== null && raw.heading !== null && Number.isFinite(raw.heading) && expectedSpeed > 3) {
         const diff = Math.abs(((raw.heading - routeHeading + 540) % 360) - 180);
-        if (diff > 70 && raw.accuracy > 18) {
-          return this.predict(raw.time, raw.accuracy * 1.8, routeHeading, true);
+        if (diff > 70 && effAccuracy > 18 && dtReal < 12) {
+          return this.predict(raw.time, effAccuracy * 1.8, routeHeading, true);
         }
       }
     }
@@ -117,8 +144,11 @@ export class GpsFuser {
     if (this.history.length > 8) this.history.shift();
     this.lastRaw = raw;
 
-    if (raw.heading !== null && Number.isFinite(raw.heading)) {
-      this.headingBuffer.push(raw.heading);
+    // Heading parado é ruído: só entra andando, ponderado por velocidade e accuracy.
+    const speedForHeading = raw.speed !== null && Number.isFinite(raw.speed) ? raw.speed : this.stateSpeed();
+    if (raw.heading !== null && Number.isFinite(raw.heading) && speedForHeading > 2) {
+      const weight = Math.min(3, speedForHeading / 4) * (effAccuracy <= 10 ? 1.5 : effAccuracy <= 25 ? 1 : 0.5);
+      this.headingBuffer.push({ heading: raw.heading, weight });
       if (this.headingBuffer.length > 5) this.headingBuffer.shift();
     }
     if (raw.speed !== null && Number.isFinite(raw.speed)) {
@@ -126,7 +156,7 @@ export class GpsFuser {
       if (this.speedBuffer.length > 5) this.speedBuffer.shift();
     }
 
-    return this.predictAndUpdate(raw, routeHeading, raw.accuracy);
+    return this.predictAndUpdate(raw, routeHeading, effAccuracy);
   }
 
   private stateSpeed() {
@@ -156,6 +186,12 @@ export class GpsFuser {
       this.state.y = y;
       return this.toResult(false);
     }
+    // Gap longo: readquire direto no fix novo, sem arrastar a posição antiga.
+    if ((now - this.state.t) / 1000 > 5) {
+      this.state = null;
+      this.headingBuffer = [];
+      return this.predictAndUpdate(raw, routeHeading, effAccuracy);
+    }
     // Predict
     const dt = Math.max(0, Math.min(3, (now - this.state.t) / 1000));
     const s = this.state;
@@ -175,7 +211,11 @@ export class GpsFuser {
     let R = Math.max(this.minR, effAccuracy * effAccuracy);
     // At low speed (<2 m/s), GPS wanders: de-weight position
     const medSpeed = this.speedBuffer.length ? median(this.speedBuffer) : raw.speed ?? 0;
+    const stationary = (medSpeed ?? 0) < 0.8 && this.stateSpeed() < 1.2;
     if ((medSpeed ?? 0) < 1.5 && effAccuracy < 12) R *= 1.6;
+    // Parado, o GPS passeia em volta do carro: posição quase congelada e
+    // velocidade zerada, para o marcador não tremer nem girar à toa.
+    if (stationary) R *= 7;
     // If multiple recent fixes cluster, trust more
     if (this.history.length >= 4) {
       const spread = median(this.history.slice(-4).map((h) => h.accuracy));
@@ -184,27 +224,40 @@ export class GpsFuser {
 
     const kx = pxPred / (pxPred + R);
     const ky = pyPred / (pyPred + R);
-    // Velocity update via position delta if heading reliable
-    // Estimate velocity from position innovation
-    const vxInnov = dt > 0.2 ? (mx - predX) / dt : 0;
-    const vyInnov = dt > 0.2 ? (my - predY) / dt : 0;
-    const kVx = pvxPred / (pvxPred + R * 0.6);
-    const kVy = pvyPred / (pvyPred + R * 0.6);
-
-    // Cap velocity innovation to avoid spikes
-    const maxA = 4; // m/s^2 plausible
-    const clampInnov = (v: number) => Math.max(-maxA * dt, Math.min(maxA * dt, v));
+    // Velocidade medida: speed+heading do aparelho quando existem; senão o
+    // deslocamento entre fixes aceitos. (Antes usava a inovação/dt, que
+    // subestimava a velocidade e atrasava a pose.)
+    let measVx: number | null = null;
+    let measVy: number | null = null;
+    if (raw.speed !== null && Number.isFinite(raw.speed) && raw.heading !== null && Number.isFinite(raw.heading) && raw.speed > 0.5) {
+      const rad = (raw.heading * Math.PI) / 180;
+      measVx = Math.sin(rad) * raw.speed;
+      measVy = Math.cos(rad) * raw.speed;
+    } else if (this.history.length >= 2) {
+      const prevFix = this.history[this.history.length - 2];
+      const fdt = (raw.time - prevFix.time) / 1000;
+      if (fdt > 0.25 && fdt < 3) {
+        const [px0, py0] = toLocal(prevFix.lng, prevFix.lat, s.originLat, s.originLng);
+        const vx = (mx - px0) / fdt;
+        const vy = (my - py0) / fdt;
+        if (Math.hypot(vx, vy) < 75) { measVx = vx; measVy = vy; }
+      }
+    }
+    const kV = stationary ? 0.85 : effAccuracy <= 10 ? 0.7 : effAccuracy <= 25 ? 0.4 : 0.22;
+    const targetVx = stationary ? 0 : measVx;
+    const targetVy = stationary ? 0 : measVy;
+    const clampDelta = (v: number) => Math.max(-6 * Math.max(dt, 0.4), Math.min(6 * Math.max(dt, 0.4), v));
 
     this.state = {
       ...s,
       x: predX + kx * (mx - predX),
       y: predY + ky * (my - predY),
-      vx: s.vx + kVx * clampInnov(vxInnov - s.vx),
-      vy: s.vy + kVy * clampInnov(vyInnov - s.vy),
+      vx: targetVx === null ? s.vx : s.vx + kV * clampDelta(targetVx - s.vx),
+      vy: targetVy === null ? s.vy : s.vy + kV * clampDelta(targetVy - s.vy),
       px: (1 - kx) * pxPred,
       py: (1 - ky) * pyPred,
-      pvx: (1 - kVx) * pvxPred,
-      pvy: (1 - kVy) * pvyPred,
+      pvx: (1 - kV) * pvxPred,
+      pvy: (1 - kV) * pvyPred,
       t: now,
     };
 
@@ -238,7 +291,7 @@ export class GpsFuser {
     const [lng, lat] = fromLocal(x, y, this.state.originLat, this.state.originLng);
     const sp = Math.hypot(this.state.vx, this.state.vy);
     // Decay accuracy when stale
-    const acc = Math.min(120, Math.sqrt(this.state.px + this.state.py) + dt * 3);
+    const acc = Math.min(150, Math.max(inflatedAcc, Math.sqrt(this.state.px + this.state.py) + dt * 3));
     return {
       lng,
       lat,
@@ -283,19 +336,17 @@ export class GpsFuser {
 
   private smoothedHeading(routeHeading: number | null): number | null {
     if (!this.headingBuffer.length) return routeHeading;
-    // circular median-ish: average sin/cos
     let sx = 0, sy = 0;
-    for (const h of this.headingBuffer) {
-      const rad = (h * Math.PI) / 180;
-      sx += Math.sin(rad);
-      sy += Math.cos(rad);
+    for (const { heading, weight } of this.headingBuffer) {
+      const rad = (heading * Math.PI) / 180;
+      sx += Math.sin(rad) * weight;
+      sy += Math.cos(rad) * weight;
     }
-    const avg = (Math.atan2(sx, sy) * 180) / Math.PI;
-    const norm = (avg + 360) % 360;
-    // Blend with route heading when moving slowly (map heading more reliable)
+    const norm = ((Math.atan2(sx, sy) * 180) / Math.PI + 360) % 360;
+    // Perto da rota e devagar, o rumo da via é mais confiável que o do GPS.
     if (routeHeading !== null && this.stateSpeed() < 3) {
       const diff = ((norm - routeHeading + 540) % 360) - 180;
-      if (Math.abs(diff) < 35) return routeHeading * 0.35 + norm * 0.65;
+      if (Math.abs(diff) < 35) return (routeHeading + diff * 0.65 + 360) % 360;
     }
     return norm;
   }

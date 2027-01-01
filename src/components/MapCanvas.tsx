@@ -337,6 +337,8 @@ function MapCanvas(props: Props) {
     let last = performance.now();
     let cachedH = container.clientHeight;
     let lastCam = { lng: 0, lat: 0, bearing: -999, zoom: -1 };
+    let lastArrowPulse = 0;
+    let dispFree: { lng: number; lat: number; heading: number } | null = null;
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
       const dt = Math.min(0.5, (now - last) / 1000);
@@ -344,15 +346,22 @@ function MapCanvas(props: Props) {
       const { engine, navigating, follow, hidden, view, freePos } = latest.current;
       const e = engine.current;
       if (freePos && !hidden && ready.current) {
-        vehicle.current?.setLngLat([freePos.lng, freePos.lat]).setRotation(freePos.heading);
+        // Interpola entre fixes (~1 Hz) para o carro deslizar, não pular.
+        if (!dispFree) dispFree = { ...freePos };
+        const kf = 1 - Math.exp(-dt * 4);
+        dispFree.lng += (freePos.lng - dispFree.lng) * kf;
+        dispFree.lat += (freePos.lat - dispFree.lat) * kf;
+        const dh = ((freePos.heading - dispFree.heading + 540) % 360) - 180;
+        dispFree.heading = (dispFree.heading + dh * kf + 360) % 360;
+        vehicle.current?.setLngLat([dispFree.lng, dispFree.lat]).setRotation(dispFree.heading);
         if (follow) {
           const zoom = (view === "aerial" ? 18 : 17.2) - Math.min(1.25, freePos.speedKmh / 3.6 / 24);
-          const moved = Math.abs(freePos.lng - lastCam.lng) + Math.abs(freePos.lat - lastCam.lat);
-          if (moved > 1e-7 || Math.abs(freePos.heading - lastCam.bearing) > 0.05 || Math.abs(zoom - lastCam.zoom) > 0.01) {
-            lastCam = { lng: freePos.lng, lat: freePos.lat, bearing: freePos.heading, zoom };
+          const moved = Math.abs(dispFree.lng - lastCam.lng) + Math.abs(dispFree.lat - lastCam.lat);
+          if (moved > 1e-7 || Math.abs(dispFree.heading - lastCam.bearing) > 0.05 || Math.abs(zoom - lastCam.zoom) > 0.01) {
+            lastCam = { lng: dispFree.lng, lat: dispFree.lat, bearing: dispFree.heading, zoom };
             m.jumpTo({
-              center: [freePos.lng, freePos.lat],
-              bearing: freePos.heading,
+              center: [dispFree.lng, dispFree.lat],
+              bearing: dispFree.heading,
               pitch: view === "aerial" ? 60 : 0,
               zoom,
               padding: { top: cachedH * (view === "aerial" ? 0.42 : 0.34), bottom: 0, left: 0, right: 0 },
@@ -361,7 +370,13 @@ function MapCanvas(props: Props) {
         }
         return;
       }
+      if (!freePos) dispFree = null;
       if (!navigating || !e || hidden || !ready.current) return;
+      // Flechas indicativas animadas: pulso de luz ao longo da rota.
+      if (now - lastArrowPulse > 120 && m.getLayer("glow-arrows")) {
+        lastArrowPulse = now;
+        m.setPaintProperty("glow-arrows", "icon-opacity", 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(now / 260)));
+      }
       const { lng, lat, heading, speed, at } = e.pose;
       vehicle.current?.setLngLat([lng, lat]).setRotation(heading);
       if (follow) {

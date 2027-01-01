@@ -201,6 +201,8 @@ export class DriverWorld {
   private sign: { sprite: THREE.Sprite; text: string } | null = null;
   private pins: { sprite: THREE.Sprite; x: number; z: number }[] = [];
   private camHeight = 3.4;
+  private camPos: THREE.Vector3 | null = null;
+  private camLook: THREE.Vector3 | null = null;
   private camBack = 8.8;
   private yaw = 0;
   private yawGoal = 0;
@@ -1049,8 +1051,14 @@ export class DriverWorld {
         if (child instanceof THREE.Mesh) child.geometry.dispose();
       }
     }
+    // Rota bem distinguível: halo luminoso largo embaixo + faixa principal
+    // larga (largura de faixa) com chevrons fluindo. Antes era uma fita
+    // fina azul translúcida que sumia no asfalto (reclamação do Felipe).
+    const glow = new Buf();
+    ribbon(glow, pts, 2.45, y.map((v) => v + 0.1));
+    this.addRoute(glow, this.mats.routeGlow, 11);
     const buf = new Buf();
-    ribbon(buf, pts, 0.95, y.map((v) => v + 0.14), { s: from % 1000, scale: 6 });
+    ribbon(buf, pts, 1.7, y.map((v) => v + 0.16), { s: from % 1000, scale: 7 });
     this.addRoute(buf, this.mats.route, 12);
 
     for (const child of [...this.underground.children]) {
@@ -1122,7 +1130,8 @@ export class DriverWorld {
   /** Seta 3D que acompanha a geometria real da manobra. */
   private buildArrow(at: number, next: WorldFrame["next"]) {
     this.arrow = null;
-    if (!next || !this.samples || next.distance > 320 || next.step.kind === "arrive" || next.step.kind === "stop") return;
+    const access = next?.step.kind === "ramp" || next?.step.kind === "merge" || next?.step.kind === "fork";
+    if (!next || !this.samples || next.distance > (access ? 480 : 320) || next.step.kind === "arrive" || next.step.kind === "stop") return;
     const m = at + next.distance;
     const { pts, ys, from } = this.samples;
     if (pts.length < 2) return;
@@ -1134,8 +1143,8 @@ export class DriverWorld {
       return line.cum[i] + (line.cum[i + 1] - line.cum[i]) * (f - i);
     };
     // Começa sempre à frente do carro, que ainda anda até 15 m antes da próxima reconstrução.
-    const s0 = toLine(Math.max(m - 24, at + 23));
-    const s1 = toLine(m + 24);
+    const s0 = toLine(Math.max(m - (access ? 70 : 24), at + 23));
+    const s1 = toLine(m + (access ? 46 : 24));
     if (s1 - s0 < 14) return;
     const shaft: P2[] = [];
     const n = 24;
@@ -1212,7 +1221,7 @@ export class DriverWorld {
       this.pending.delete(job.key);
     }
 
-    const turnKey = next ? `${next.step.at}|${next.distance < 320}` : "";
+    const turnKey = next ? `${next.step.at}|${next.distance < 480}` : "";
     if (this.dirty || Math.abs(pose.at - this.samplesAt) > 15 || turnKey !== this.samplesTurn) {
       this.rebuildRoute(pose.at, next);
       this.samplesAt = pose.at;
@@ -1269,18 +1278,23 @@ export class DriverWorld {
     (this.scene.fog as THREE.Fog).far = c.tunnel ? 320 : 900;
     (this.scene.fog as THREE.Fog).near = c.tunnel ? 40 : 160;
 
-    this.routeTexture.offset.y = -((now / 900) % 1);
+    this.routeTexture.offset.y = -((now / 650) % 1);
+    this.mats.routeGlow.opacity = 0.26 + 0.13 * (0.5 + 0.5 * Math.sin(now / 380));
     for (const p of this.pins) {
       const dx = p.x - wx;
       const dz = p.z - wz;
       const d = Math.hypot(dx, dz);
       p.sprite.visible = d < 900 && !c.tunnel;
-      const k = Math.max(4, d * 0.055);
+      const pulse = 1 + 0.1 * Math.sin(now / 300 + p.x);
+      const k = Math.max(4, d * 0.055) * pulse;
       p.sprite.scale.set(k, k, 1);
-      p.sprite.position.set(dx, 6 + k / 2, dz);
+      p.sprite.position.set(dx, 6 + k / 2 + Math.sin(now / 420 + p.z) * 0.7, dz);
     }
-    this.updateSign(next, wx, wz, c.tunnel);
-    if (this.arrow) this.mats.arrow.emissiveIntensity = 0.35 + 0.25 * Math.sin(now / 220);
+    this.updateSign(next, wx, wz, c.tunnel, now);
+    if (this.arrow) {
+      this.mats.arrow.emissiveIntensity = 0.55 + 0.4 * (0.5 + 0.5 * Math.sin(now / 200));
+      this.arrow.position.y = Math.sin(now / 260) * 0.35;
+    }
 
     const heading = (pose.heading * Math.PI) / 180;
     this.car.group.visible = this.cameraMode === "chase";
@@ -1309,14 +1323,23 @@ export class DriverWorld {
     const a = heading + this.yaw;
     const fx = Math.sin(a);
     const fz = -Math.cos(a);
-    if (this.cameraMode === "cockpit") {
-      this.camera.position.set(0, c.y + 1.62, 0);
-      this.camera.lookAt(fx * 36, c.y + 0.48, fz * 36);
+    // Câmera com interpolação: segue o carro sem tranco a cada fix de GPS.
+    const targetPos = this.cameraMode === "cockpit"
+      ? new THREE.Vector3(0, c.y + 1.62, 0)
+      : new THREE.Vector3(-fx * this.camBack, c.y + (c.tunnel ? Math.min(4.2, this.camHeight) : this.camHeight), -fz * this.camBack);
+    const targetLook = this.cameraMode === "cockpit"
+      ? new THREE.Vector3(fx * 36, c.y + 0.48, fz * 36)
+      : new THREE.Vector3(fx * 24, c.y + 1.05, fz * 24);
+    const k = 1 - Math.exp(-safeDt * 7);
+    if (!this.camPos || !this.camLook || this.camPos.distanceTo(targetPos) > 30) {
+      this.camPos = targetPos;
+      this.camLook = targetLook;
     } else {
-      const roof = c.tunnel ? Math.min(4.2, this.camHeight) : this.camHeight;
-      this.camera.position.set(-fx * this.camBack, c.y + roof, -fz * this.camBack);
-      this.camera.lookAt(fx * 24, c.y + 1.05, fz * 24);
+      this.camPos.lerp(targetPos, k);
+      this.camLook.lerp(targetLook, k);
     }
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
     this.sky.position.copy(this.camera.position);
     this.sky.visible = !c.tunnel;
     this.renderer.render(this.scene, this.camera);
@@ -1374,7 +1397,7 @@ export class DriverWorld {
     }
   }
 
-  private updateSign(next: WorldFrame["next"], wx: number, wz: number, tunnel: boolean) {
+  private updateSign(next: WorldFrame["next"], wx: number, wz: number, tunnel: boolean, now = 0) {
     const text = next && next.distance < 340 ? next.step.name || next.step.ref : "";
     if (this.sign && this.sign.text !== text) {
       this.dynamic.remove(this.sign.sprite);
@@ -1394,8 +1417,10 @@ export class DriverWorld {
     const k = Math.max(1.1, Math.min(d * 0.02, 4.2));
     const s = this.sign.sprite;
     s.visible = !tunnel && d > 10;
-    s.scale.set(k * (s.userData.ratio as number), k, 1);
-    s.position.set(x - wx, 6.5 + k, z - wz);
+    const bob = Math.sin(now / 380) * 0.45;
+    const pulse = 1 + 0.05 * Math.sin(now / 300);
+    s.scale.set(k * pulse * (s.userData.ratio as number), k * pulse, 1);
+    s.position.set(x - wx, 6.5 + k + bob, z - wz);
   }
 
   dispose() {
@@ -1511,6 +1536,14 @@ function createMaterials(route: THREE.Texture, maxAniso = 8) {
       map: route,
       color: 0xffffff,
       transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+    }),
+    routeGlow: new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      transparent: true,
+      opacity: 0.32,
       depthWrite: false,
       side: THREE.DoubleSide,
       fog: false,
@@ -1658,20 +1691,28 @@ function windowTextures(maxAniso = 8) {
 function chevronTexture(maxAniso = 8) {
   const [c, g] = canvas2d(128, 256);
   const grad = g.createLinearGradient(0, 0, 128, 0);
-  grad.addColorStop(0, "rgba(2,132,199,0.82)");
-  grad.addColorStop(0.5, "rgba(14,165,233,0.94)");
-  grad.addColorStop(1, "rgba(6,182,212,0.82)");
+  grad.addColorStop(0, "rgba(2,110,199,0.96)");
+  grad.addColorStop(0.5, "rgba(14,165,233,0.98)");
+  grad.addColorStop(1, "rgba(6,182,212,0.96)");
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 256);
-  g.fillStyle = "rgba(255,255,255,0.95)";
-  g.fillRect(0, 0, 6, 256);
-  g.fillRect(122, 0, 6, 256);
-  const streak = g.createLinearGradient(0, 0, 128, 0);
-  streak.addColorStop(0, "rgba(255,255,255,0)");
-  streak.addColorStop(0.5, "rgba(255,255,255,0.34)");
-  streak.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = streak;
-  g.fillRect(34, 0, 60, 256);
+  // Bordas luminosas dos dois lados: separa a rota do asfalto de longe.
+  g.fillStyle = "rgba(255,255,255,0.98)";
+  g.fillRect(0, 0, 7, 256);
+  g.fillRect(121, 0, 7, 256);
+  // Chevrons brancos apontando para a frente (topo do canvas = sentido da
+  // rota); com o offset animado eles fluem na direção da viagem.
+  g.strokeStyle = "rgba(255,255,255,0.95)";
+  g.lineWidth = 17;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  for (const cy of [64, 192]) {
+    g.beginPath();
+    g.moveTo(28, cy + 34);
+    g.lineTo(64, cy - 30);
+    g.lineTo(100, cy + 34);
+    g.stroke();
+  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
