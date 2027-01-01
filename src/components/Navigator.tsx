@@ -396,7 +396,7 @@ export default function Navigator({
     } finally {
       if (id === request.current) setLoading(false);
     }
-  }, [origin, stops, destination, settings.avoidTolls, settings.avoidHighways, settings.profile, applyResult]);
+  }, [origin, stops, destination, settings.avoidTolls, settings.avoidHighways, settings.avoidUnpaved, settings.profile, applyResult]);
 
   useEffect(() => {
     if (skipFetch.current) {
@@ -758,7 +758,7 @@ export default function Navigator({
         return false;
       }
     },
-    [remainingPoints, settings.avoidTolls, settings.avoidHighways, settings.profile, launch, notify, saveCurrentRoute, result],
+    [remainingPoints, settings.avoidTolls, settings.avoidHighways, settings.avoidUnpaved, settings.profile, launch, notify, saveCurrentRoute, result],
   );
   useEffect(() => {
     rerouteRef.current = reroute;
@@ -1094,7 +1094,7 @@ export default function Navigator({
             }
           : null,
     };
-  }, [active, origin, destination, settings.avoidTolls, settings.avoidHighways, settings.profile]);
+  }, [active, origin, destination, settings.avoidTolls, settings.avoidHighways, settings.avoidUnpaved, settings.profile]);
 
   const addStop = useCallback(
     async (p: PlaceHit) => {
